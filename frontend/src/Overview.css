@@ -64,12 +64,20 @@
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  color: #fff;
-  background: var(--ov-blue);
+  color: #dce8f8;
   border-radius: 8px;
   font-weight: 650;
   text-decoration: none;
 }
+
+.overview-page-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.overview-nav-item[aria-current="page"] { color: #fff; background: var(--ov-blue); }
+.overview-nav-item:not([aria-current]):hover { background: #1c3254; }
 
 .overview-sidebar-footer {
   margin-top: auto;
@@ -430,11 +438,13 @@
   .overview-preview { grid-template-columns: minmax(0, 1fr); }
   .overview-sidebar { flex-direction: row; align-items: center; justify-content: space-between; padding: 14px 18px; }
   .overview-sidebar-footer { display: none; }
+  .overview-page-links { flex-direction: row; flex-wrap: wrap; }
   .overview-page-heading { align-items: flex-start; flex-direction: column; }
   .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 540px) {
+  .overview-sidebar { flex-wrap: wrap; gap: 10px; }
   .overview-distributions { grid-template-columns: 1fr; }
   .overview-preview-control { align-items: flex-start; flex-direction: column; gap: 3px; }
   .overview-panel-heading { align-items: flex-start; }
