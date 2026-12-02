@@ -1,12 +1,19 @@
-import { useState } from 'react'
-import { LayoutDashboard, LockKeyhole, ShieldCheck } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { LayoutDashboard, LockKeyhole, ShieldCheck, Target } from 'lucide-react'
+import Evaluation from './Evaluation.jsx'
 import Overview from './Overview.jsx'
+import { downloadEvaluationDemo, evaluationDemoBatches } from './evaluationDemo.js'
 import { emptyOverview, overviewSamples } from './overviewDemo.js'
 
 export default function App() {
   const [range, setRange] = useState('all')
   const [scenario, setScenario] = useState('sample')
   const isSample = scenario === 'sample'
+  const isEvaluation = /^\/evaluation\/?$/.test(window.location.pathname)
+
+  useEffect(() => {
+    document.title = `${isEvaluation ? 'Evaluation' : 'Overview'} | HITL IDS`
+  }, [isEvaluation])
 
   return (
     <div className="overview-preview">
@@ -18,11 +25,17 @@ export default function App() {
             <span>Security Operations</span>
           </div>
         </div>
-        <a className="overview-nav-item" href="#overview" aria-current="page">
-          <LayoutDashboard size={18} aria-hidden="true" />
-          Overview
-        </a>
-        <div className="overview-sidebar-footer">
+        <nav className="overview-page-links">
+          <a className="overview-nav-item" href="/" aria-current={isEvaluation ? undefined : 'page'}>
+            <LayoutDashboard size={18} aria-hidden="true" />
+            Overview
+          </a>
+          <a className="overview-nav-item" href="/evaluation" aria-current={isEvaluation ? 'page' : undefined}>
+            <Target size={18} aria-hidden="true" />
+            Evaluation
+          </a>
+        </nav>
+        {!isEvaluation && <div className="overview-sidebar-footer">
           <div className="overview-round">
             <strong><LockKeyhole size={15} aria-hidden="true" /> {isSample ? 'Round B3 · blind' : 'No round open'}</strong>
             <div><span>Batch progress</span><b>{isSample ? '74 / 120' : '—'}</b></div>
@@ -32,28 +45,39 @@ export default function App() {
           </div>
           <p className="overview-model-status"><i data-active={isSample} />{isSample ? 'Model v2 active' : 'Baseline · no active model'}</p>
           <p className="overview-last-import">{isSample ? 'Last import 27 Nov 2026, 14:02 UTC' : 'No imports yet'}</p>
-        </div>
+        </div>}
       </aside>
 
       <div className="overview-workspace">
         <header className="overview-topbar">
-          <label className="overview-preview-control">
-            <span>Preview data</span>
-            <select value={scenario} onChange={(event) => setScenario(event.target.value)}>
-              <option value="sample">Sample alerts</option>
-              <option value="empty">No alerts yet</option>
-            </select>
-          </label>
+          {isEvaluation ? (
+            <span className="evaluation-preview-badge">Sample data</span>
+          ) : (
+            <label className="overview-preview-control">
+              <span>Preview data</span>
+              <select value={scenario} onChange={(event) => setScenario(event.target.value)}>
+                <option value="sample">Sample alerts</option>
+                <option value="empty">No alerts yet</option>
+              </select>
+            </label>
+          )}
           <div className="overview-identity">
-            <span className="overview-avatar" aria-hidden="true">AA</span>
-            <div><strong>Analyst A</strong><small>Security Analyst</small></div>
+            <span className="overview-avatar" aria-hidden="true">{isEvaluation ? 'SL' : 'AA'}</span>
+            <div>
+              <strong>{isEvaluation ? 'Lead S' : 'Analyst A'}</strong>
+              <small>{isEvaluation ? 'Senior Analyst / SOC Lead' : 'Security Analyst'}</small>
+            </div>
           </div>
         </header>
-        <Overview
-          data={isSample ? overviewSamples[range] : emptyOverview}
-          range={range}
-          onRangeChange={setRange}
-        />
+        {isEvaluation ? (
+          <Evaluation batches={evaluationDemoBatches} onExport={downloadEvaluationDemo} />
+        ) : (
+          <Overview
+            data={isSample ? overviewSamples[range] : emptyOverview}
+            range={range}
+            onRangeChange={setRange}
+          />
+        )}
       </div>
     </div>
   )
