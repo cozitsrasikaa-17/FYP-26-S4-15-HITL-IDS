@@ -3,7 +3,8 @@ import { LayoutDashboard, LockKeyhole, ShieldCheck, Target, List } from 'lucide-
 import Evaluation from './Evaluation.jsx'
 import Overview from './Overview.jsx'
 import Login from './Login.jsx'
-import AlertQueue from './AlertQueue.jsx'
+import AlertQueue, { initialAlerts } from './AlertQueue.jsx'
+import AlertDetails from './AlertDetails.jsx'
 import { downloadEvaluationDemo, evaluationDemoBatches } from './evaluationDemo.js'
 import { emptyOverview, overviewSamples } from './overviewDemo.js'
 
@@ -15,15 +16,21 @@ export default function App() {
   const isEvaluation = /^\/evaluation\/?$/.test(window.location.pathname)
   const isLogin = /^\/login\/?$/.test(window.location.pathname)
   const isQueue = /^\/queue\/?$/.test(window.location.pathname)
+  const alertMatch = window.location.pathname.match(/^\/alert\/([^/]+)\/?$/)
+  const isAlertDetails = Boolean(alertMatch)
+  const alertId = alertMatch ? decodeURIComponent(alertMatch[1]) : null
+
+  const currentAlert = initialAlerts.find(alert => alert.id === alertId)
 
   useEffect(() => {
     let pageTitle = 'Overview'
     if (isEvaluation) pageTitle = 'Evaluation'
     if (isLogin) pageTitle = 'Login'
     if (isQueue) pageTitle = 'Alert Queue'
+    if (isAlertDetails) pageTitle = 'Alert Details'
     
     document.title = `${pageTitle} | HITL IDS`
-  }, [isEvaluation, isLogin, isQueue])
+  }, [isEvaluation, isLogin, isQueue, isAlertDetails])
 
   // If it's the Login page, return full screen without sidebar
   if (isLogin) {
@@ -101,16 +108,35 @@ export default function App() {
 
         {/* Page Content */}
         {isEvaluation ? (
-          <Evaluation batches={evaluationDemoBatches} onExport={downloadEvaluationDemo} />
-        ) : isQueue ? (
-          <AlertQueue />
-        ) : (
-          <Overview
-            data={isSample ? overviewSamples[range] : emptyOverview}
-            range={range}
-            onRangeChange={setRange}
-          />
-        )}
+  <Evaluation batches={evaluationDemoBatches} onExport={downloadEvaluationDemo} />
+) : isQueue ? (
+  <AlertQueue />
+) : isAlertDetails ? (
+  currentAlert ? (
+    <AlertDetails
+      alert={currentAlert}
+      onBack={() => {
+        window.location.href = '/queue'
+      }}
+    />
+  ) : (
+    <div style={{ padding: '30px' }}>
+      <h2>Alert not found</h2>
+      <p>The requested alert could not be found.</p>
+      <button onClick={() => {
+        window.location.href = '/queue'
+      }}>
+        Back to Alert Queue
+      </button>
+    </div>
+  )
+) : (
+  <Overview
+    data={isSample ? overviewSamples[range] : emptyOverview}
+    range={range}
+    onRangeChange={setRange}
+  />
+)}
       </div>
     </div>
   )
