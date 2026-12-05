@@ -1,279 +1,59 @@
-.alert-details-page {
-    padding: 28px 32px;
-    color: #172033;
-  }
-  
-  .back-button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border: none;
-    background: transparent;
-    color: #64748b;
-    cursor: pointer;
-    font-size: 13px;
-    margin-bottom: 22px;
-  }
-  
-  .alert-details-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 22px;
-  }
-  
-  .alert-details-heading h1 {
-    font-size: 25px;
-    margin: 0 0 7px;
-  }
-  
-  .alert-details-heading p {
-    color: #64748b;
-    font-size: 13px;
-    margin: 0;
-  }
-  
-  .alert-id-badge {
-    background: #eff6ff;
-    color: #2563eb;
-    padding: 8px 13px;
-    border-radius: 7px;
-    font-weight: 700;
-    font-size: 13px;
-  }
-  
-  .alert-summary-card,
-  .alert-information-card,
-  .alert-review-card {
-    background: #fff;
-    border: 1px solid #e5eaf1;
-    border-radius: 10px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
-  }
-  
-  .alert-summary-card {
-    padding: 22px;
-    margin-bottom: 20px;
-  }
-  
-  .alert-summary-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 15px;
-    margin-bottom: 22px;
-  }
-  
-  .section-label {
-    display: block;
-    color: #8a94a6;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 1px;
-    margin-bottom: 8px;
-  }
-  
-  .alert-summary-top h2,
-  .review-heading h2 {
-    font-size: 17px;
-    margin: 0;
-  }
-  
-  .severity-badge {
-    background: #fff1f2;
-    color: #dc2626;
-    border-radius: 6px;
-    padding: 6px 10px;
-    font-size: 12px;
-    font-weight: 700;
-  }
-  
-  .alert-summary-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px;
-  }
-  
-  .alert-summary-grid div {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  
-  .alert-summary-grid span,
-  .detail-row span {
-    color: #8490a3;
-    font-size: 11px;
-  }
-  
-  .alert-summary-grid strong,
-  .detail-row strong {
-    font-size: 12px;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-  }
-  
-  .alert-details-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr);
-    gap: 20px;
-    align-items: start;
-  }
-  
-  .alert-information-card,
-  .alert-review-card {
-    min-width: 0;
-    overflow: hidden;
-  }
-  
-  .alert-tabs {
-    display: flex;
-    gap: 4px;
-    padding: 0 16px;
-    border-bottom: 1px solid #e8edf3;
-    overflow-x: auto;
-  }
-  
-  .alert-tabs button {
-    flex-shrink: 0;
-    border: none;
-    background: transparent;
-    padding: 16px 10px;
-    color: #778398;
-    font-size: 11px;
-    cursor: pointer;
-    border-bottom: 2px solid transparent;
-  }
-  
-  .alert-tabs button.active {
-    color: #2563eb;
-    border-bottom-color: #2563eb;
-    font-weight: 700;
-  }
-  
-  .alert-tab-content {
-    padding: 22px;
-    min-height: 300px;
-  }
-  
-  .alert-tab-content h3 {
-    font-size: 15px;
-    margin: 0 0 20px;
-  }
-  
-  .alert-tab-content p {
-    color: #7b8798;
-    font-size: 12px;
-  }
-  
-  .detail-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 13px 0;
-    border-bottom: 1px solid #edf0f4;
-  }
-  
-  .detail-row strong {
-    text-align: right;
-  }
-  
-  .alert-review-card {
-    padding: 22px;
-  }
-  
-  .review-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 23px;
-    color: #2563eb;
-  }
-  
-  .review-heading h2 {
-    color: #172033;
-  }
-  
-  .alert-review-card label {
-    display: block;
-    color: #475569;
-    font-size: 12px;
-    font-weight: 600;
-    margin: 16px 0 7px;
-  }
-  
-  .alert-review-card select,
-  .alert-review-card textarea {
-    width: 100%;
-    box-sizing: border-box;
-    border: 1px solid #dce2ea;
-    border-radius: 6px;
-    padding: 10px 11px;
-    color: #334155;
-    background: #fff;
-    font-size: 12px;
-    outline: none;
-  }
-  
-  .alert-review-card select:focus,
-  .alert-review-card textarea:focus {
-    border-color: #3b82f6;
-  }
-  
-  .alert-review-card textarea {
-    resize: vertical;
-    font-family: inherit;
-  }
-  
-  .review-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 20px;
-  }
-  
-  .save-next-button,
-  .cancel-review-button {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 7px;
-    border-radius: 6px;
-    padding: 10px 14px;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  
-  .save-next-button {
-    flex: 1;
-    border: 1px solid #2563eb;
-    background: #2563eb;
-    color: #fff;
-  }
-  
-  .cancel-review-button {
-    border: 1px solid #dce2ea;
-    background: #fff;
-    color: #64748b;
-  }
-  
-  @media (max-width: 900px) {
-    .alert-details-layout {
-      grid-template-columns: 1fr;
-    }
-  }
-  
-  @media (max-width: 600px) {
-    .alert-details-page {
-      padding: 18px 14px;
-    }
-  
-    .alert-summary-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  
-    .alert-details-heading h1 {
-      font-size: 20px;
-    }
-  }
-  
+/* --- Page Layout --- */
+.alert-details-page { padding: 24px; font-family: Arial, sans-serif; color: #1e293b; }
+.page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; }
+.page-header h1 { margin: 8px 0; font-size: 24px; font-weight: 700; }
+.page-header p { margin: 0; color: #64748b; font-size: 12px; }
+
+/* --- Tabs --- */
+.tabs { display: flex; gap: 20px; border-bottom: 1px solid #e2e8f0; margin-bottom: 24px; }
+.tabs button { background: none; border: none; padding: 12px 0; font-size: 14px; font-weight: 600; color: #64748b; cursor: pointer; border-bottom: 2px solid transparent; }
+.tabs button.active { color: #2563eb; border-bottom-color: #2563eb; }
+
+/* --- Content Split Layout --- */
+.content-split { display: flex; gap: 24px; align-items: flex-start; }
+.left-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.right-panel { width: 380px; flex-shrink: 0; background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; }
+
+/* --- Left Cards and Code Block --- */
+.details-card { background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; }
+.details-card h2 { font-size: 16px; margin-top: 0; }
+.card-header-flex { display: flex; justify-content: space-between; align-items: center; }
+.code-block { background: #0f172a; color: #e2e8f0; padding: 16px; border-radius: 8px; font-family: monospace; font-size: 13px; overflow-x: auto; }
+
+/* --- Badges --- */
+.badge { display: inline-block; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; margin-right: 8px; }
+.badge.high { background: #fee2e2; color: #b91c1c; }
+.badge.reviewed { background: #dcfce7; color: #15803d; }
+.badge.in-review { background: #dbeafe; color: #1d4ed8; }
+
+/* --- Tables --- */
+.fields-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+.fields-grid span { color: #64748b; font-size: 12px; display: block; margin-bottom: 4px; }
+.status-table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+.status-table th, .status-table td { text-align: left; padding: 12px; border-bottom: 1px solid #e2e8f0; font-size: 13px; }
+
+/* --- Right Panel Form --- */
+.review-form label { display: block; font-size: 13px; font-weight: 600; margin: 16px 0 8px; }
+.radio-group { display: flex; flex-direction: column; gap: 8px; }
+.radio-group label { display: flex; align-items: center; gap: 8px; font-weight: normal; margin: 0; }
+.review-form select, .review-form textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; box-sizing: border-box; }
+.review-form textarea { height: 80px; resize: vertical; }
+.input-error { border-color: #dc2626 !important; background: #fef2f2; }
+.error-text { color: #dc2626; font-size: 12px; margin: 4px 0 0; }
+.form-actions { display: flex; gap: 10px; margin-top: 20px; }
+.confidence-toggle { display: flex; gap: 8px; }
+.confidence-toggle button { padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 6px; background: white; cursor: pointer; }
+.confidence-toggle button.active { background: #2563eb; color: white; border-color: #2563eb; }
+
+/* --- Buttons --- */
+.primary-button { background: #2563eb; color: white; border: none; padding: 10px 16px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+.secondary-button { background: white; color: #334155; border: 1px solid #cbd5e1; padding: 10px 16px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+.primary-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.danger-button { background: #dc2626; color: white; border: none; padding: 10px 16px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+
+/* --- Modals --- */
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); display: flex; justify-content: center; align-items: center; z-index: 1000; }
+.modal { background: white; padding: 24px; border-radius: 12px; width: 600px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+.modal-header h2 { margin: 0; }
+.drawer-right { margin-left: auto; height: 100vh; border-radius: 0; width: 500px; }
