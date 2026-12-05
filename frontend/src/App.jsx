@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { LayoutDashboard, LockKeyhole, ShieldCheck, Target, List } from 'lucide-react'
+import { LayoutDashboard, LockKeyhole, ShieldCheck, Target, List, FileText } from 'lucide-react'
 import Evaluation from './Evaluation.jsx'
 import Overview from './Overview.jsx'
 import Login from './Login.jsx'
-import AlertQueue, { initialAlerts } from './AlertQueue.jsx'
-import AlertDetails from './AlertDetails.jsx'
+import AlertQueue from './AlertQueue.jsx'
+import AlertDetails from './AlertDetails.jsx' // Import teammate's new details page
 import { downloadEvaluationDemo, evaluationDemoBatches } from './evaluationDemo.js'
 import { emptyOverview, overviewSamples } from './overviewDemo.js'
 
@@ -13,26 +13,24 @@ export default function App() {
   const [scenario, setScenario] = useState('sample')
   const isSample = scenario === 'sample'
   
+  // Route checks
   const isEvaluation = /^\/evaluation\/?$/.test(window.location.pathname)
   const isLogin = /^\/login\/?$/.test(window.location.pathname)
   const isQueue = /^\/queue\/?$/.test(window.location.pathname)
-  const alertMatch = window.location.pathname.match(/^\/alert\/([^/]+)\/?$/)
-  const isAlertDetails = Boolean(alertMatch)
-  const alertId = alertMatch ? decodeURIComponent(alertMatch[1]) : null
+  const isDetails = /^\/details\/?$/.test(window.location.pathname) // Details page route
 
-  const currentAlert = initialAlerts.find(alert => alert.id === alertId)
-
+  // Dynamic page title
   useEffect(() => {
     let pageTitle = 'Overview'
     if (isEvaluation) pageTitle = 'Evaluation'
     if (isLogin) pageTitle = 'Login'
     if (isQueue) pageTitle = 'Alert Queue'
-    if (isAlertDetails) pageTitle = 'Alert Details'
+    if (isDetails) pageTitle = 'Alert Details'
     
     document.title = `${pageTitle} | HITL IDS`
-  }, [isEvaluation, isLogin, isQueue, isAlertDetails])
+  }, [isEvaluation, isLogin, isQueue, isDetails])
 
-  // If it's the Login page, return full screen without sidebar
+  // If on the Login page, return full screen without sidebar
   if (isLogin) {
     return <Login />
   }
@@ -49,9 +47,9 @@ export default function App() {
           </div>
         </div>
         
-        {/* Navigation Links */}
+        {/* Navigation links */}
         <nav className="overview-page-links">
-          <a className="overview-nav-item" href="/" aria-current={!isEvaluation && !isQueue ? 'page' : undefined}>
+          <a className="overview-nav-item" href="/" aria-current={!isEvaluation && !isQueue && !isDetails ? 'page' : undefined}>
             <LayoutDashboard size={18} aria-hidden="true" />
             Overview
           </a>
@@ -63,10 +61,15 @@ export default function App() {
             <List size={18} aria-hidden="true" />
             Alert Queue
           </a>
+          {/* This details page is usually accessed from the queue, but placed here for easy testing */}
+          <a className="overview-nav-item" href="/details" aria-current={isDetails ? 'page' : undefined}>
+            <FileText size={18} aria-hidden="true" />
+            Alert Details
+          </a>
         </nav>
 
-        {/* Sidebar Footer */}
-        {!isEvaluation && !isQueue && (
+        {/* Sidebar Footer (hidden on certain pages) */}
+        {!isEvaluation && !isQueue && !isDetails && (
           <div className="overview-sidebar-footer">
             <div className="overview-round">
               <strong><LockKeyhole size={15} aria-hidden="true" /> {isSample ? 'Round B3 · blind' : 'No round open'}</strong>
@@ -88,6 +91,8 @@ export default function App() {
             <span className="evaluation-preview-badge">Sample data</span>
           ) : isQueue ? (
             <span className="evaluation-preview-badge">Live Queue</span>
+          ) : isDetails ? (
+            <span className="evaluation-preview-badge">Alert Detail</span>
           ) : (
             <label className="overview-preview-control">
               <span>Preview data</span>
@@ -106,37 +111,20 @@ export default function App() {
           </div>
         </header>
 
-        {/* Page Content */}
+        {/* Page Content Render Area */}
         {isEvaluation ? (
-  <Evaluation batches={evaluationDemoBatches} onExport={downloadEvaluationDemo} />
-) : isQueue ? (
-  <AlertQueue />
-) : isAlertDetails ? (
-  currentAlert ? (
-    <AlertDetails
-      alert={currentAlert}
-      onBack={() => {
-        window.location.href = '/queue'
-      }}
-    />
-  ) : (
-    <div style={{ padding: '30px' }}>
-      <h2>Alert not found</h2>
-      <p>The requested alert could not be found.</p>
-      <button onClick={() => {
-        window.location.href = '/queue'
-      }}>
-        Back to Alert Queue
-      </button>
-    </div>
-  )
-) : (
-  <Overview
-    data={isSample ? overviewSamples[range] : emptyOverview}
-    range={range}
-    onRangeChange={setRange}
-  />
-)}
+          <Evaluation batches={evaluationDemoBatches} onExport={downloadEvaluationDemo} />
+        ) : isQueue ? (
+          <AlertQueue />
+        ) : isDetails ? (
+          <AlertDetails />
+        ) : (
+          <Overview
+            data={isSample ? overviewSamples[range] : emptyOverview}
+            range={range}
+            onRangeChange={setRange}
+          />
+        )}
       </div>
     </div>
   )
