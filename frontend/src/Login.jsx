@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Hexagon,
   Check,
@@ -16,8 +16,54 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [loginStatus, setLoginStatus] = useState('normal')
   const [failedAttempts, setFailedAttempts] = useState(0)
+  const [lockUntil, setLockUntil] = useState(null)
+  const [remainingSeconds, setRemainingSeconds] = useState(0)
 
   const isLocked = loginStatus === 'locked'
+  useEffect(() => {
+    if (!isLocked || !lockUntil) return
+  
+    function updateCountdown() {
+      const remaining = Math.max(
+        0,
+        Math.ceil((lockUntil - Date.now()) / 1000)
+      )
+  
+      setRemainingSeconds(remaining)
+  
+      if (remaining === 0) {
+        setLoginStatus('normal')
+        setFailedAttempts(0)
+        setLockUntil(null)
+        setPassword('')
+      }
+    }
+  
+    updateCountdown()
+  
+    const timer = setInterval(updateCountdown, 1000)
+  
+    return () => clearInterval(timer)
+  }, [isLocked, lockUntil])
+  const minutes = Math.floor(remainingSeconds / 60)
+  const seconds = remainingSeconds % 60
+
+useEffect(() => {
+  if (loginStatus !== 'locked') return
+
+  if (remainingSeconds <= 0) {
+    setLoginStatus('normal')
+    setFailedAttempts(0)
+    setPassword('')
+    return
+  }
+
+  const timer = setTimeout(() => {
+    setRemainingSeconds((previous) => previous - 1)
+  }, 1000)
+
+  return () => clearTimeout(timer)
+}, [loginStatus, remainingSeconds])
 
   function handleSubmit(event) {
     event.preventDefault()
@@ -31,6 +77,8 @@ export default function Login() {
 
     if (nextAttempts >= 5) {
       setUsername('analyst_e')
+      setLockUntil(Date.now() + 15 * 60 * 1000)
+      setRemainingSeconds(15 * 60)
       setLoginStatus('locked')
     } else {
       setUsername(username || 'analyst_a')
@@ -44,6 +92,8 @@ export default function Login() {
     setFailedAttempts(0)
     setLoginStatus('normal')
     setShowPassword(false)
+    setLockUntil(null)
+    setRemainingSeconds(0)
   }
 
   return (
@@ -150,8 +200,10 @@ export default function Login() {
               <div>
                 <strong>Account locked for 15 minutes</strong>
                 <p>
-                  5 failed sign-ins in a row. You can try again at
-                  14:47. The lockout is recorded in the audit trail.
+                   5 failed sign-ins in a row. You can try again in{' '}
+                   {Math.floor(remainingSeconds / 60)}:
+                   {String(remainingSeconds % 60).padStart(2, '0')}.
+                   The lockout is recorded in the audit trail.
                 </p>
               </div>
             </div>
@@ -254,3 +306,4 @@ export default function Login() {
     </main>
   )
 }
+
