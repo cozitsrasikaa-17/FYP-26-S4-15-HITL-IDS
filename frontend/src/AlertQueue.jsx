@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import './AlertQueue.css';
 
-const initialAlerts = [
+export const initialAlerts = [
   {
     id: 'A-10472',
     priority: 90,
@@ -156,7 +156,30 @@ function StatusBadge({ status }) {
 }
 
 export default function AlertQueue() {
-  const [alerts, setAlerts] = useState(initialAlerts);
+  
+const [alerts, setAlerts] = useState(() => {
+  let savedReviews = {};
+
+  try {
+    savedReviews = JSON.parse(
+      localStorage.getItem('alertReviews') || '{}'
+    );
+  } catch {
+    savedReviews = {};
+  }
+
+  return initialAlerts.map(alert => {
+    if (savedReviews[alert.id]) {
+      return {
+        ...alert,
+        status: 'Reviewed'
+      };
+    }
+
+    return alert;
+  });
+});
+
   const [isRefreshed, setIsRefreshed] = useState(false);
   const [showChanges, setShowChanges] = useState(false);
   const [changeFilter, setChangeFilter] = useState('All');
@@ -395,7 +418,9 @@ const filteredAlerts = useMemo(() => {
                     <tr
                       key={alert.id}
                       className={selectedAlert === alert.id ? 'selected-alert-row' : ''}
-                      onClick={() => setSelectedAlert(alert.id)}
+                      onClick={() => {
+                        window.location.href = `/alert/${alert.id}`
+                      }}
                     >
                       <td>
                         <strong className="priority-score">{alert.priority}</strong>
