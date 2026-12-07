@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Activity, BarChart3, ChevronDown, ClipboardCheck, Clock, FileText, GitCompare, History, Layers, LayoutDashboard, LockKeyhole, Network, Settings, Shield, ShieldCheck, SlidersHorizontal, Target, Upload, User, Users } from 'lucide-react'
+import { Activity, BarChart3, Bell, ChevronDown, ClipboardCheck, Clock, FileText, GitCompare, History, Layers, LayoutDashboard, List, LockKeyhole, Network, Search, Settings, Shield, ShieldCheck, SlidersHorizontal, Target, Upload, User, Users } from 'lucide-react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Evaluation from './Evaluation.jsx'
 import { MyProfile, Preferences, SystemStates, WorkspaceAccessDenied } from './AccountWorkspace.jsx'
 import { downloadEvaluationDemo, evaluationDemoBatches } from './evaluationDemo.js'
 import { emptyOverview, overviewSamples } from './overviewDemo.js'
 import { roles, useWorkspaceDemo } from './workspaceDemo.js'
+import './App.css'
 import './Overview.css'
 import './Workspace.css'
 
@@ -15,6 +16,10 @@ const analyticsPages = () => import('./AnalyticsWorkspace.jsx')
 const adminConfigPages = () => import('./AdminConfiguration.jsx')
 const adminDataPages = () => import('./AdminData.jsx')
 const Overview = lazy(() => import('./Overview.jsx'))
+const Login = lazy(() => import('./Login.jsx'))
+const AlertQueue = lazy(() => import('./AlertQueue.jsx'))
+const AlertDetails = lazy(() => import('./AlertDetails.jsx'))
+const OverrideRefusals = lazy(() => import('./OverrideRefusals.jsx'))
 
 const FeedbackHistory = lazyPage(feedbackPages, 'FeedbackHistory')
 const StatusHistory = lazyPage(feedbackPages, 'StatusHistory')
@@ -34,9 +39,11 @@ const AuditLog = lazyPage(adminDataPages, 'AuditLog')
 const ReviewRounds = lazyPage(() => import('./AdminRounds.jsx'), 'ReviewRounds')
 
 const primaryNav = [
-  ['/', 'Overview', LayoutDashboard], ['/feedback-history', 'Feedback History', Clock],
+  ['/', 'Overview', LayoutDashboard], ['/queue', 'Alert Queue', List],
+  ['/details', 'Alert Details', FileText], ['/feedback-history', 'Feedback History', Clock],
 ]
 const reviewNav = [
+  ['/override-refusals', 'Override Refusals', FileText],
   ['/conflicts', 'Conflicts', GitCompare], ['/analytics', 'Analytics', BarChart3], ['/reports/round-quality', 'Round Quality Report', FileText],
   ['/evaluation', 'Evaluation', Target], ['/status-history', 'Status History', History], ['/ml-insights', 'ML Insights', Network],
 ]
@@ -111,10 +118,11 @@ export default function App() {
   const isSample = scenario === 'sample'
   const isOverview = path === '/'
   const automaticRole = path.startsWith('/admin/') ? 'admin' :
-    ['/feedback-history', '/status-history', '/profile', '/preferences', '/system-states', '/'].includes(path) ? 'analyst' : 'lead'
+    ['/feedback-history', '/status-history', '/profile', '/preferences', '/system-states', '/queue', '/details', '/override-refusals', '/'].includes(path) ? 'analyst' : 'lead'
   const role = previewRole || automaticRole
   const actor = { ...roles[role], role }
-  const title = allNav.find(([to]) => matchesRoute(path, to))?.[1] ?? 'HITL IDS'
+  const isLogin = path === '/login'
+  const title = isLogin ? 'Login' : allNav.find(([to]) => matchesRoute(path, to))?.[1] ?? 'HITL IDS'
   const props = { data, commit, actor }
   const openRound = data.rounds.find(({ status }) => status === 'Open')
 
@@ -129,6 +137,10 @@ export default function App() {
   function page(Component, allowed, { key, ...extra } = {}) {
     if (allowed && !allowed.includes(actor.role)) return <WorkspaceAccessDenied description={`Switch to ${allowed.map((key) => roles[key].label).join(' or ')} using Preview role.`} />
     return <Component key={key} {...props} {...extra} />
+  }
+
+  if (isLogin) {
+    return <Suspense fallback={<p className="workspace-page" role="status">Loading page…</p>}><Login /></Suspense>
   }
 
   return (
@@ -148,6 +160,14 @@ export default function App() {
               <option value="sample">Sample alerts</option><option value="empty">No alerts yet</option>
             </select>
           </label> : <span className="evaluation-preview-badge">Sample data</span>}
+          <div className="topbar-search">
+            <Search size={18} aria-hidden="true" />
+            <input type="text" placeholder="Search alerts..." aria-label="Search alerts" />
+          </div>
+          <button type="button" className="topbar-notification" aria-label="Notifications">
+            <Bell size={20} aria-hidden="true" />
+            <span className="notification-dot" />
+          </button>
           <div className="workspace-role-control">
             <div className="overview-identity"><span className="overview-avatar" aria-hidden="true">{actor.initials}</span>
               <div><strong>{actor.name}</strong><small>{actor.label}</small></div>
@@ -160,6 +180,9 @@ export default function App() {
         <Suspense fallback={<p className="workspace-page" role="status">Loading page…</p>}>
           <Routes>
             <Route path="/" element={<Overview data={isSample ? overviewSamples[range] : emptyOverview} range={range} onRangeChange={setRange} />} />
+            <Route path="/queue" element={<AlertQueue />} />
+            <Route path="/details" element={<AlertDetails />} />
+            <Route path="/override-refusals" element={<OverrideRefusals />} />
             <Route path="/evaluation" element={page(Evaluation, leadPermission, { batches: evaluationDemoBatches, onExport: downloadEvaluationDemo })} />
             <Route path="/feedback-history" element={page(FeedbackHistory)} />
             <Route path="/status-history" element={page(StatusHistory)} />
