@@ -73,7 +73,7 @@
 .overview-page-links {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .overview-nav-item[aria-current="page"] { color: #fff; background: var(--ov-blue); }
@@ -81,6 +81,8 @@
 
 .overview-sidebar-footer {
   margin-top: auto;
+  padding-top: 20px;
+  flex-shrink: 0;
 }
 
 .overview-round {
