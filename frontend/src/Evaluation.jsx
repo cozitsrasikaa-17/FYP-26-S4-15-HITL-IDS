@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { ChevronDown, Download, LockKeyhole, ScanSearch } from 'lucide-react'
 import './Evaluation.css'
 
 const number = new Intl.NumberFormat('en')
+const EvaluationRankingChanges = lazy(() => import('./EvaluationRankingChanges.jsx'))
 
 function RankingMetrics({ ranking, topK, modelVersion }) {
   const label = ranking.id === 'adaptive' ? `${ranking.name} (${modelVersion})` : ranking.name
@@ -45,20 +46,60 @@ function RankingTable({ ranking, matched, labelSource }) {
   )
 }
 
-function RunDetails({ batch, run }) {
+function RunDetails({ batch, run, topK }) {
   const { matched, ambiguous, unmatched } = run.matches
   const matchRate = batch.total ? `${((matched / batch.total) * 100).toFixed(1)}%` : 'N/A'
+  const versions = run.provenance
 
   return (
     <details className="evaluation-panel evaluation-details">
       <summary>Run details <ChevronDown size={17} aria-hidden="true" /></summary>
-      <dl className="evaluation-details-grid">
-        <div><dt>Alerts in batch</dt><dd>{number.format(batch.total)}</dd></div>
-        <div><dt>Matched</dt><dd>{number.format(matched)} <small>({matchRate})</small></dd></div>
-        <div><dt>Ambiguous</dt><dd>{number.format(ambiguous)}</dd></div>
-        <div><dt>Unmatched</dt><dd>{number.format(unmatched)}</dd></div>
-      </dl>
-      <p className="evaluation-muted">The metrics use the alerts that matched exactly one ground-truth label. Ambiguous and unmatched alerts are counted separately.</p>
+      <div className="evaluation-run-grid">
+        <section className="evaluation-panel evaluation-run-card">
+          <h3>Run record</h3>
+          <p className="evaluation-muted">Configuration saved with the evaluation.</p>
+          <dl className="evaluation-run-facts">
+            {[
+              ['Batch', `${batch.id} · ${batch.name}`], ['Batch manifest', versions?.manifest],
+              ['Corpus', versions?.corpus], ['Suricata', versions?.suricata], ['Ruleset', versions?.ruleset],
+              ['Parameter register', versions?.parameters], ['Model', run.version], ['Weights', run.weights],
+            ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}
+          </dl>
+        </section>
+        <section className="evaluation-panel evaluation-run-card">
+          <h3>Match rate</h3>
+          <p className="evaluation-muted">Only alerts with exactly one ground-truth match are scored.</p>
+          <dl className="evaluation-details-grid">
+            <div><dt>Alerts in batch</dt><dd>{number.format(batch.total)}</dd></div>
+            <div><dt>Matched</dt><dd>{number.format(matched)} <small>({matchRate})</small></dd></div>
+            <div><dt>Ambiguous</dt><dd>{number.format(ambiguous)}</dd></div>
+            <div><dt>Unmatched</dt><dd>{number.format(unmatched)}</dd></div>
+          </dl>
+          <p className="evaluation-muted">Precision@{topK} uses the malicious alerts in the top {topK} matched results. The evaluation labels are held out of training and reviewer views.</p>
+        </section>
+      </div>
+      <h3>Top-{topK} results per condition</h3>
+      <div className="evaluation-columns">
+        {run.rankings.map((ranking) => {
+          const malicious = ranking.precision == null ? null : Math.round(ranking.precision * topK)
+          return <section className="evaluation-panel evaluation-run-card" key={ranking.id}>
+            <h4>{ranking.name}</h4>
+            <dl className="evaluation-run-facts">
+              <div><dt>Precision@{topK}</dt><dd>{ranking.precision?.toFixed(2) ?? 'N/A'}</dd></div>
+              <div><dt>Malicious / benign in the top {topK}</dt><dd>{malicious == null ? 'N/A' : `${malicious} / ${topK - malicious}`}</dd></div>
+              <div><dt>Effort to 90% recall</dt><dd>{ranking.effort == null ? 'N/A' : `${number.format(ranking.effort)} alerts`}</dd></div>
+            </dl>
+          </section>
+        })}
+      </div>
+      <div className="evaluation-run-refused">
+        <h3>Refused run conditions</h3>
+        <ul>
+          <li><strong>B0 pilot</strong> is reserved for calibration.</li>
+          <li><strong>Training overlap</strong> occurs when the batch labels were included in the selected checkpoint snapshot.</li>
+          <li><strong>B5 configuration</strong> must be frozen before evaluation.</li>
+        </ul>
+      </div>
     </details>
   )
 }
@@ -66,6 +107,7 @@ function RunDetails({ batch, run }) {
 export default function Evaluation({ batches, onExport }) {
   const [batchId, setBatchId] = useState(batches[0]?.id ?? '')
   const [version, setVersion] = useState('')
+  const [view, setView] = useState('comparison')
   const batch = batches.find(({ id }) => id === batchId) ?? batches[0]
   const run = batch?.runs.find((item) => item.version === version) ?? batch?.runs[0]
   const topK = run ? Math.min(20, run.matches.matched) : 20
@@ -114,8 +156,17 @@ export default function Evaluation({ batches, onExport }) {
         </div>
       </div>
 
+      <div className="evaluation-view-switch" role="group" aria-label="Evaluation view">
+        <button type="button" aria-pressed={view === 'comparison'} onClick={() => setView('comparison')}>Ranking comparison</button>
+        <button type="button" aria-pressed={view === 'changes'} onClick={() => setView('changes')}>Ranking changes &amp; learning curve</button>
+      </div>
+
       {run ? (
-        <>
+        view === 'changes' ? (
+          <Suspense fallback={<p className="evaluation-muted" role="status">Loading ranking changes…</p>}>
+            <EvaluationRankingChanges batch={batch} run={run} topK={topK} />
+          </Suspense>
+        ) : <>
           <div className="evaluation-columns">
             {run.rankings.map((ranking) => <RankingMetrics key={ranking.id} ranking={ranking} topK={topK} modelVersion={run.version} />)}
           </div>
@@ -124,7 +175,7 @@ export default function Evaluation({ batches, onExport }) {
               <RankingTable key={ranking.id} ranking={ranking} matched={run.matches.matched} labelSource={run.labelSource} />
             ))}
           </div>
-          <RunDetails batch={batch} run={run} />
+          <RunDetails batch={batch} run={run} topK={topK} />
         </>
       ) : (
         <section className="evaluation-panel evaluation-empty">
