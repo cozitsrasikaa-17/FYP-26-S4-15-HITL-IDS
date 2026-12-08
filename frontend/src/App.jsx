@@ -46,6 +46,7 @@ const reviewNav = [
   ['/override-refusals', 'Override Refusals', FileText],
   ['/conflicts', 'Conflicts', GitCompare], ['/analytics', 'Analytics', BarChart3], ['/reports/round-quality', 'Round Quality Report', FileText],
   ['/evaluation', 'Evaluation', Target], ['/status-history', 'Status History', History], ['/ml-insights', 'ML Insights', Network],
+  ['/audit-log', 'Audit Log', Shield],
 ]
 const adminNav = [
   ['/admin/imports', 'Data Import', Upload], ['/admin/network-zones', 'Network Zones', Network], ['/admin/rounds', 'Review Rounds', ClipboardCheck],
@@ -192,6 +193,7 @@ export default function App() {
             <Route path="/analytics/before-after" element={page(AnalyticsBeforeAfter, leadPermission)} />
             <Route path="/reports/round-quality" element={page(RoundQualityReport, reportPermission)} />
             <Route path="/ml-insights" element={page(MlInsights, leadPermission)} />
+            <Route path="/audit-log" element={page(AuditLog, leadPermission)} />
             <Route path="/admin/users" element={page(UsersRoles, adminPermission)} />
             <Route path="/admin/weights" element={page(ScoringWeights, adminPermission)} />
             <Route path="/admin/models" element={page(ModelVersions, adminPermission)} />

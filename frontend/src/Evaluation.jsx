@@ -1,28 +1,72 @@
 import { lazy, Suspense, useState } from 'react'
 import { ChevronDown, Download, LockKeyhole, ScanSearch } from 'lucide-react'
+import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import './Evaluation.css'
 
 const number = new Intl.NumberFormat('en')
 const EvaluationRankingChanges = lazy(() => import('./EvaluationRankingChanges.jsx'))
 
-function RankingMetrics({ ranking, topK, modelVersion }) {
-  const label = ranking.id === 'adaptive' ? `${ranking.name} (${modelVersion})` : ranking.name
+const rankingColors = { severity: '#66768c', baseline: '#287957', adaptive: '#1461df' }
+const percent = (value) => `${value}%`
 
-  return (
-    <section className="evaluation-panel evaluation-metrics" data-condition={ranking.id}>
-      <h2>{label}</h2>
-      <dl>
-        <div>
-          <dt>Precision@{topK}</dt>
-          <dd>{ranking.precision === null ? 'N/A' : ranking.precision.toFixed(2)}</dd>
-        </div>
-        <div>
-          <dt>Effort to 90% recall</dt>
-          <dd>{ranking.effort === null ? 'N/A' : <>{number.format(ranking.effort)} <small>alerts</small></>}</dd>
-        </div>
-      </dl>
+function RankingComparison({ run, topK }) {
+  const matched = run.matches.matched
+  const recallRankings = run.rankings.filter(({ effort }) => effort > 0 && effort <= matched)
+  const reviewCounts = [...new Set([0, ...recallRankings.map(({ effort }) => effort), matched])].sort((a, b) => a - b)
+  const recall = reviewCounts.map((reviewed) => ({
+    reviewed,
+    ...Object.fromEntries(recallRankings.filter(({ effort }) => reviewed === 0 || reviewed === effort || (reviewed === matched && effort < matched))
+      .map(({ id, effort }) => [id, reviewed === 0 ? 0 : reviewed === effort ? 90 : 100])),
+  }))
+  const precision = run.rankings.filter((ranking) => ranking.precision != null)
+    .map((ranking) => ({ ...ranking, percentage: Math.round(ranking.precision * 100) }))
+
+  return <>
+    <div className="evaluation-chart-grid">
+      <section className="evaluation-panel evaluation-chart">
+        <h2>Recall vs alerts reviewed</h2>
+        <p className="evaluation-muted">Dashed lines connect the saved 90% recall milestones to the start and end of the batch.</p>
+        {recallRankings.length ? <ResponsiveContainer width="100%" height={240} minWidth={0}>
+          <LineChart data={recall} margin={{ top: 12, right: 16 }}>
+            <CartesianGrid vertical={false} stroke="#e3ebf5" />
+            <XAxis type="number" dataKey="reviewed" name="Alerts reviewed" domain={[0, matched]} />
+            <YAxis width={50} domain={[0, 100]} tickFormatter={percent} />
+            <ReferenceLine y={90} stroke="#a3afbf" />
+            <Tooltip labelFormatter={(value) => `${value} alerts reviewed`} formatter={percent} />
+            <Legend />
+            {recallRankings.map(({ id, name }) => <Line key={id} dataKey={id} name={name} stroke={rankingColors[id]}
+              strokeDasharray="5 4" strokeWidth={2} connectNulls isAnimationActive={false} />)}
+          </LineChart>
+        </ResponsiveContainer> : <p className="evaluation-muted">No recall milestones are available for this run.</p>}
+      </section>
+      <section className="evaluation-panel evaluation-chart">
+        <h2>Precision@{topK}</h2>
+        <p className="evaluation-muted">Share of malicious alerts in the top {topK} matched results.</p>
+        {precision.length ? <ResponsiveContainer width="100%" height={240} minWidth={0}>
+          <BarChart layout="vertical" data={precision} margin={{ top: 12, right: 16 }}>
+            <CartesianGrid horizontal={false} stroke="#e3ebf5" />
+            <XAxis type="number" domain={[0, 100]} tickFormatter={percent} />
+            <YAxis type="category" dataKey="name" width={130} />
+            <Tooltip formatter={percent} />
+            <Bar dataKey="percentage" name={`Precision@${topK}`} maxBarSize={24} isAnimationActive={false}>
+              {precision.map(({ id }) => <Cell key={id} fill={rankingColors[id]} />)}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer> : <p className="evaluation-muted">No precision values are available for this run.</p>}
+      </section>
+    </div>
+    <section className="evaluation-panel evaluation-ranking">
+      <h2>Ranking summary</h2>
+      <table>
+        <thead><tr><th scope="col">Condition</th><th scope="col">Precision@{topK}</th><th scope="col">Effort to 90% recall</th></tr></thead>
+        <tbody>{run.rankings.map(({ id, name, precision, effort }) => <tr key={id}>
+          <th scope="row">{name}{id === 'adaptive' && ` · ${run.version}`}</th>
+          <td>{precision?.toFixed(2) ?? 'N/A'}</td>
+          <td>{effort == null ? 'N/A' : `${number.format(effort)} alerts`}</td>
+        </tr>)}</tbody>
+      </table>
     </section>
-  )
+  </>
 }
 
 function RankingTable({ ranking, matched, labelSource }) {
@@ -108,14 +152,16 @@ export default function Evaluation({ batches, onExport }) {
   const [batchId, setBatchId] = useState(batches[0]?.id ?? '')
   const [version, setVersion] = useState('')
   const [view, setView] = useState('comparison')
+  const [ready, setReady] = useState(true)
   const batch = batches.find(({ id }) => id === batchId) ?? batches[0]
   const run = batch?.runs.find((item) => item.version === version) ?? batch?.runs[0]
   const topK = run ? Math.min(20, run.matches.matched) : 20
-  const canExport = Boolean(run && onExport)
+  const canExport = Boolean(ready && run && onExport)
 
   function changeBatch(event) {
     setBatchId(event.target.value)
     setVersion('')
+    setReady(false)
   }
 
   return (
@@ -137,7 +183,7 @@ export default function Evaluation({ batches, onExport }) {
         </label>
         <label>
           <span>Model version</span>
-          <select value={run?.version ?? ''} onChange={(event) => setVersion(event.target.value)} disabled={!run}>
+          <select value={run?.version ?? ''} onChange={(event) => { setVersion(event.target.value); setReady(false) }} disabled={!run}>
             {!run && <option value="">No model results</option>}
             {batch?.runs.map((item) => (
               <option key={item.version} value={item.version}>{item.version}{item.frozen ? ' (frozen)' : ''}</option>
@@ -150,32 +196,36 @@ export default function Evaluation({ batches, onExport }) {
         </div>
         <div className="evaluation-toolbar-actions">
           {run?.frozen && <span className="evaluation-frozen"><LockKeyhole size={13} aria-hidden="true" /> Configuration frozen</span>}
+          <button className="evaluation-export evaluation-run" type="button" disabled={!run} onClick={() => { setReady(true); setView('comparison') }}>
+            Run evaluation
+          </button>
           <button className="evaluation-export" type="button" disabled={!canExport} onClick={() => onExport(batch, run)}>
             <Download size={16} aria-hidden="true" /> Export CSV
           </button>
         </div>
       </div>
 
-      <div className="evaluation-view-switch" role="group" aria-label="Evaluation view">
+      {ready && run && <div className="evaluation-view-switch" role="group" aria-label="Evaluation view">
         <button type="button" aria-pressed={view === 'comparison'} onClick={() => setView('comparison')}>Ranking comparison</button>
         <button type="button" aria-pressed={view === 'changes'} onClick={() => setView('changes')}>Ranking changes &amp; learning curve</button>
-      </div>
+      </div>}
 
       {run ? (
-        view === 'changes' ? (
+        !ready ? <section className="evaluation-panel evaluation-empty">
+          <h2>Review the selected batch</h2>
+          <p className="evaluation-muted">Select Run evaluation to load its saved sample results.</p>
+        </section> : view === 'changes' ? (
           <Suspense fallback={<p className="evaluation-muted" role="status">Loading ranking changes…</p>}>
             <EvaluationRankingChanges batch={batch} run={run} topK={topK} />
           </Suspense>
         ) : <>
-          <div className="evaluation-columns">
-            {run.rankings.map((ranking) => <RankingMetrics key={ranking.id} ranking={ranking} topK={topK} modelVersion={run.version} />)}
-          </div>
+          <RankingComparison run={run} topK={topK} />
+          <RunDetails batch={batch} run={run} topK={topK} />
           <div className="evaluation-columns">
             {run.rankings.map((ranking) => (
               <RankingTable key={ranking.id} ranking={ranking} matched={run.matches.matched} labelSource={run.labelSource} />
             ))}
           </div>
-          <RunDetails batch={batch} run={run} topK={topK} />
         </>
       ) : (
         <section className="evaluation-panel evaluation-empty">

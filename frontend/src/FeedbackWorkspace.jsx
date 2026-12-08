@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge, Button, Check, DataTable, EmptyState, Facts, Field, Modal, Notice, Pagination, Panel, SelectField, WorkspacePage } from './WorkspaceUI.jsx'
 import { classifications, classificationTone, displayDate, isInDateRange, nowIso, reasonsByClassification, statusHistory, timestamp } from './workspaceDemo.js'
+import DailyBreakdown from './DailyBreakdown.jsx'
+import { classificationSeries, groupByDay } from './dailyBreakdown.js'
 
 const all = (label) => ({ value: '', label })
 const emptyFilter = { classification: '', analyst: '', round: '', from: '', to: '', revisions: true }
@@ -87,6 +89,9 @@ export function FeedbackHistory({ data, actor }) {
   return (
     <WorkspacePage title="Feedback History" description="Every decision and revision with its analyst and save time."
       actions={<><SelectField label="History preview" value={preview} onChange={setPreview} options={['Saved history', 'No previous decisions', 'Load failed']} /><Button onClick={openPreview}>Open history</Button></>}>
+      {matches.length > 0 && <Panel title="Decisions per day" description="Counts visible decisions and revisions that match the filters.">
+        <DailyBreakdown data={groupByDay(matches, 'classification', classifications)} series={classificationSeries} />
+      </Panel>}
       <form className="workspace-filters" onSubmit={(event) => { event.preventDefault(); setFilters(draft); setPage(1) }}>
         <SelectField label="Classification" options={[all('All classifications'), ...classifications]} value={draft.classification} onChange={(value) => update('classification', value)} />
         <SelectField label="Analyst" options={[all('All analysts'), ...new Set(visible.map(({ analyst }) => analyst))]} value={draft.analyst} onChange={(value) => update('analyst', value)} />

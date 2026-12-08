@@ -1,17 +1,44 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Badge, Button, DataTable, EmptyState, Facts, Modal, Notice, Panel, SelectField, Stats, WorkspacePage } from './WorkspaceUI.jsx'
+import DailyBreakdown from './DailyBreakdown.jsx'
+import { classificationSeries, groupByDay } from './dailyBreakdown.js'
 import { downloadCsv } from './fileDownload.js'
-import { classificationTone, number } from './workspaceDemo.js'
+import { classifications, classificationTone, isInDateRange, number } from './workspaceDemo.js'
 
 const periodOptions = [
   { value: 'sample', label: '21–28 Nov 2026' },
   { value: 'empty', label: '1–2 Nov 2026' },
 ]
 const sources = ['All', 'Simulated', 'Real']
-const reviewDays = [20, 29, 41, 54, 62, 83, 134].map((count, index) => ({ day: String(21 + index), count }))
+const sampleDays = [
+  [9, 8, 3], [14, 11, 4], [22, 13, 6], [27, 20, 7],
+  [33, 22, 7], [43, 30, 10], [68, 52, 14],
+].map(([confirmed, falsePositive, investigation], index) => ({
+  day: `2026-11-${21 + index}`, 0: confirmed, 1: falsePositive, 2: investigation,
+}))
+const reviewTimes = [
+  ['0–5', 56], ['5–10', 102], ['10–20', 146], ['20–30', 80], ['30+', 39],
+].map(([minutes, count]) => ({ minutes, count }))
 const analystVolumes = [['Analyst A', 112], ['Analyst B', 108], ['Analyst C', 104], ['Analyst D', 85], ['Lead S', 14]]
+
+function AnalyticsTabs({ current, role, period = 'sample', source = 'All' }) {
+  const tabs = [
+    { id: 'overview', label: 'Overview', path: '/analytics' },
+    { id: 'before-after', label: 'Before / After', path: '/analytics/before-after', roles: ['lead'] },
+    { id: 'analyst', label: 'Analyst View', path: '/analytics' },
+    { id: 'heatmap', label: 'Heatmap', path: '/analytics', roles: ['lead'] },
+    { id: 'round-quality', label: 'Round Quality', path: '/reports/round-quality', roles: ['lead', 'admin'] },
+  ]
+  return <nav className="workspace-tabs" aria-label="Analytics views">
+    {tabs.filter((tab) => !tab.roles || tab.roles.includes(role)).map(({ id, label, path }) => {
+      const params = new URLSearchParams({ period, source })
+      if (path === '/analytics') params.set('view', id)
+      return <Link key={id} to={`${path}?${params}`} aria-current={current === id ? 'page' : undefined}>{label}</Link>
+    })}
+  </nav>
+}
 
 function AnalyticsFilters({ period, setPeriod, source, setSource, children }) {
   return <><SelectField label="Date range" options={periodOptions} value={period} onChange={setPeriod} />
@@ -26,48 +53,75 @@ function ReviewBars({ items }) {
 }
 
 export function Analytics({ actor, data }) {
-  const [period, setPeriod] = useState('sample')
-  const [source, setSource] = useState('All')
   const [search, setSearch] = useSearchParams()
-  const personal = actor.role === 'analyst' || search.get('view') === 'analyst'
+  const period = search.get('period') === 'empty' ? 'empty' : 'sample'
+  const source = sources.includes(search.get('source')) ? search.get('source') : 'All'
+  const setPeriod = (value) => setSearch((params) => new URLSearchParams({ ...Object.fromEntries(params), period: value }))
+  const setSource = (value) => setSearch((params) => new URLSearchParams({ ...Object.fromEntries(params), source: value }))
+  const view = search.get('view') ?? (actor.role === 'analyst' ? 'analyst' : 'overview')
+  const personal = view === 'analyst'
   const personalActor = personal && actor.role !== 'analyst' ? 'Analyst A' : actor.name
   const hasData = period === 'sample' && source !== 'Real'
   const open = data.rounds.find(({ status }) => status === 'Open')
+  const ownReviews = hasData && personal ? data.feedback.filter((row) => row.analyst === personalActor &&
+    (actor.role === 'analyst' || row.round !== open?.id) && isInDateRange(row.time, { from: '2026-11-21', to: '2026-11-28' })) : []
+  const latest = new Map([...ownReviews].sort((a, b) => a.time.localeCompare(b.time)).map((row) => [row.alert, row]))
   const counts = [
     { label: 'Confirmed Threat', value: 176, tone: 'danger' },
     { label: 'False Positive', value: 124, tone: 'success' },
     { label: 'Needs Investigation', value: 30, tone: 'warning' },
     { label: 'Unclassified', value: 954 },
   ]
-  const total = hasData ? counts.reduce((sum, { value }) => sum + value, 0) : 0
-  const cards = (personal ? counts : [{ label: 'All alerts', value: total, detail: hasData ? '330 classified · 954 unclassified' : undefined, tone: 'blue' }, ...counts.slice(0, 3)])
-    .map((card) => ({ ...card, value: number.format(hasData ? card.value : 0), detail: card.detail ?? (total ? `${(card.value / total * 100).toFixed(1)}% of all alerts` : undefined) }))
-  const daily = hasData ? reviewDays : reviewDays.map((day) => ({ ...day, count: 0 }))
-  const analysts = hasData ? analystVolumes : analystVolumes.map(([name]) => [name, 0])
-  const views = actor.role !== 'analyst' && <Button onClick={() => setSearch(personal ? {} : { view: 'analyst' })}>{personal ? 'Lead view' : 'Analyst view'}</Button>
+  const total = counts.reduce((sum, { value }) => sum + value, 0)
+  const cards = personal
+    ? counts.slice(0, 3).map((card) => ({ ...card, value: [...latest.values()].filter((row) => row.classification === card.label).length }))
+    : counts.map((card) => ({ ...card, value: number.format(hasData ? card.value : 0), detail: hasData ? `${(card.value / total * 100).toFixed(1)}% of all alerts` : undefined }))
+  const days = personal ? groupByDay(ownReviews, 'classification', classifications) : sampleDays
+  const daily = days.map((day) => ({ day: day.day.slice(5), count: classifications.reduce((sum, _, i) => sum + (day[i] ?? 0), 0) }))
+  const resetFilters = () => setSearch((params) => new URLSearchParams({ ...Object.fromEntries(params), period: 'sample', source: 'All' }))
+  const [checkpoint, setCheckpoint] = useState('v2')
+
+  if (view === 'heatmap' && actor.role === 'lead') return (
+    <WorkspacePage title="Analytics · Heatmap" description="Inspect false-positive rates by alert signature and network zone."
+      actions={<AnalyticsFilters {...{ period, setPeriod, source, setSource }}><SelectField label="Checkpoint" options={['v2', 'v1']} value={checkpoint} onChange={setCheckpoint} /></AnalyticsFilters>}>
+      <AnalyticsTabs current="heatmap" role={actor.role} period={period} source={source} />
+      {hasData ? <Heatmap key={checkpoint} checkpoint={checkpoint} />
+        : <Panel><EmptyState title="No feedback in this period" action={<Button onClick={resetFilters}>Clear filters</Button>} /></Panel>}
+    </WorkspacePage>
+  )
 
   return (
     <WorkspacePage title={personal ? 'Analytics · Analyst view' : 'Analytics'}
       description={personal ? 'Review activity and your progress in the current round.' : 'Alert classifications and analyst activity from closed rounds.'}
-      actions={<><AnalyticsFilters {...{ period, setPeriod, source, setSource }} />{views}</>}>
+      actions={<AnalyticsFilters {...{ period, setPeriod, source, setSource }} />}>
+      <AnalyticsTabs current={personal ? 'analyst' : 'overview'} role={actor.role} period={period} source={source} />
       <Stats items={cards} />
-      {!hasData && <Panel><EmptyState title="No feedback in this period" action={<Button onClick={() => { setPeriod('sample'); setSource('All') }}>Clear date range</Button>}>Widen the date range or change Source to see more.</EmptyState></Panel>}
-      <div className="workspace-split">
+      {(!hasData || (personal && !ownReviews.length)) && <Panel><EmptyState title="No feedback in this period" action={!hasData && <Button onClick={resetFilters}>Clear filters</Button>}>Review the date range and source for this selection.</EmptyState></Panel>}
+      {hasData && (!personal || ownReviews.length > 0) && <div className="workspace-split">
         <Panel title="Reviews per day" description="Saved feedback, including revisions.">
-          <ResponsiveContainer width="100%" height={225}><BarChart data={daily} margin={{ right: 12, left: 0, top: 5 }}>
+          <ResponsiveContainer width="100%" height={225}><AreaChart data={daily} margin={{ right: 12, left: 0, top: 5 }}>
             <CartesianGrid vertical={false} stroke="#e3ebf5" /><XAxis dataKey="day" tickLine={false} /><YAxis width={38} allowDecimals={false} tickLine={false} />
-            <Tooltip /><Bar dataKey="count" name="Reviews" fill="#276fe0" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-          </BarChart></ResponsiveContainer>
+            <Tooltip /><Area dataKey="count" name="Reviews" fill="#d8e8ff" stroke="#276fe0" strokeWidth={2} isAnimationActive={false} />
+          </AreaChart></ResponsiveContainer>
         </Panel>
-        <Panel title="Reviews per analyst" description="Includes revisions."><ReviewBars items={analysts} /></Panel>
-      </div>
+        {!personal && <Panel title="Time to review (minutes)" description="Distribution of sample review times.">
+          <ResponsiveContainer width="100%" height={225}><BarChart data={reviewTimes} margin={{ right: 12, top: 5 }}>
+            <CartesianGrid vertical={false} stroke="#e3ebf5" /><XAxis dataKey="minutes" tickLine={false} /><YAxis width={38} allowDecimals={false} tickLine={false} />
+            <Tooltip /><Bar dataKey="count" name="Reviews" fill="#276fe0" isAnimationActive={false} />
+          </BarChart></ResponsiveContainer>
+        </Panel>}
+        <Panel title="Daily classifications" description="Counts saved decisions, including revisions.">
+          <DailyBreakdown data={days} series={classificationSeries} />
+        </Panel>
+        {!personal && <Panel title="Reviews per analyst" description="Includes revisions."><ReviewBars items={analystVolumes} /></Panel>}
+      </div>}
       {personal ? <div className="workspace-split">
         <Panel title="What this view shows"><Facts items={[
           ['Alert counts', 'Each alert is counted once.'], ['Review activity', 'Reviews are counted by save time and may include revisions.'],
           ['Blind rounds', 'Other reviewers’ decisions stay hidden while a round is open.'],
         ]} /></Panel>
         <Panel title={open ? `My round ${open.id}` : 'My review round'} description={`Own decisions only · ${personalActor}`}>
-          {hasData && open?.id === 'B3' ? <><Facts items={[[ 'My alerts reviewed', 45 ], ['Batch progress', `${open.reviewed} / ${open.alerts}`], ['My decisions', '21 Confirmed Threat · 16 False Positive · 8 Needs Investigation']]} />
+          {hasData && open && actor.role === 'analyst' ? <><Facts items={[[ 'My alerts reviewed', new Set(ownReviews.filter((row) => row.round === open.id).map((row) => row.alert)).size ], ['Batch progress', `${open.reviewed} / ${open.alerts}`]]} />
             <progress className="workspace-progress" aria-label="Overall batch review progress" value={open.reviewed} max={open.alerts} /></>
             : <p className="workspace-muted">No personal review activity is available for this selection.</p>}
         </Panel>
@@ -76,10 +130,9 @@ export function Analytics({ actor, data }) {
           ['Simulated', hasData ? 423 : 0], ['Real SOC analysts', 0],
           ['Analyst confidence', hasData ? 'Low 70 · Medium 215 · High 138' : 'No records'],
         ]} /></Panel>
-        <Panel title="Priority and ranking views" description="Inspect priority changes or compare rankings against ground truth.">
-          <div className="workspace-actions"><Link className="workspace-link-button" to={`/analytics/before-after?source=${source}&period=${period}`}>Open Before / after</Link>
-            <Link className="workspace-link-button" to="/evaluation">Open Evaluation</Link></div>
-        </Panel>
+        {actor.role === 'lead' && <Panel title="Ranking evaluation" description="Compare rankings against ground truth.">
+          <Link className="workspace-link-button" to="/evaluation">Open Evaluation</Link>
+        </Panel>}
       </div>}
     </WorkspacePage>
   )
@@ -133,12 +186,35 @@ function HeatmapDetails({ cell, checkpoint, close }) {
   </Modal>
 }
 
-export function AnalyticsBeforeAfter({ data }) {
+function Heatmap({ checkpoint }) {
+  const [cell, setCell] = useState(null)
+  const rows = heatmap.map(([signature, ...zoneCounts]) => ({
+    id: signature,
+    zoneCounts: checkpoint === 'v2' ? zoneCounts : zoneCounts.map(([n, fp]) => [Math.max(1, Math.round(n * 0.6)), Math.round(fp * 0.6)]),
+  }))
+
+  return <>
+    <div className="workspace-heatmap"><Panel title="False-positive rate · signature × zone" description="Select a cell to inspect eligible feedback and example alerts.">
+      <DataTable caption="False-positive rate by signature and zone" rows={rows} columns={[
+        { key: 'id', label: 'Signature' },
+        ...zones.map((zone, index) => ({ key: zone, label: zone, render: ({ id, zoneCounts }) => {
+          const [n, fp] = zoneCounts[index]
+          const rate = Math.round(fp / n * 100)
+          const summary = n < 10 ? `Low label count · n=${n}` : `${rate}% · n=${n}`
+          return <Button aria-label={`${id} × ${zone}, ${summary}`} data-band={n < 10 ? 'limited' : rate >= 40 ? 'high' : 'low'}
+            onClick={() => setCell({ signature: id, zone, counts: zoneCounts[index] })}>{summary}</Button>
+        } })),
+      ]} />
+    </Panel></div>
+    {cell && <HeatmapDetails cell={cell} checkpoint={checkpoint} close={() => setCell(null)} />}
+  </>
+}
+
+export function AnalyticsBeforeAfter({ actor, data }) {
   const [params] = useSearchParams()
   const [period, setPeriod] = useState(params.get('period') === 'empty' ? 'empty' : 'sample')
   const [source, setSource] = useState(sources.includes(params.get('source')) ? params.get('source') : 'All')
   const [checkpoint, setCheckpoint] = useState('v2')
-  const [cell, setCell] = useState(null)
   const hasData = period === 'sample' && source !== 'Real'
   const earlier = checkpoint === 'v2' ? 'v1' : 'Base'
   const rows = hasData ? priorities.map((row) => {
@@ -151,7 +227,6 @@ export function AnalyticsBeforeAfter({ data }) {
   const earlierRank = new Map([...rows].sort((a, b) => b.before - a.before || a.previousRank - b.previousRank).map((row, i) => [row.id, i + 1]))
   const moved = { rose: rows.filter(({ change }) => change >= 5).length, fell: rows.filter(({ change }) => change <= -5).length }
   const open = data.rounds.find(({ status }) => status === 'Open')
-  const heatmapRows = heatmap.map(([signature, ...zoneCounts]) => ({ id: signature, zoneCounts: checkpoint === 'v2' ? zoneCounts : zoneCounts.map(([n, fp]) => [Math.max(1, Math.round(n * 0.6)), Math.round(fp * 0.6)]) }))
   const signals = [
     { id: 'v1', rose: 41, fell: 37, fp: 12, support: 96 },
     { id: 'v2', rose: 168, fell: 144, fp: 58, support: 31 },
@@ -159,8 +234,8 @@ export function AnalyticsBeforeAfter({ data }) {
 
   return (
     <WorkspacePage title="Analytics · Before / after" description="Compare priority changes before and after a checkpoint."
-      actions={<><AnalyticsFilters {...{ period, setPeriod, source, setSource }}><SelectField label="Checkpoint" options={['v2', 'v1']} value={checkpoint} onChange={(value) => { setCheckpoint(value); setCell(null) }} /></AnalyticsFilters>
-        <Link className="workspace-link" to="/analytics">Back to Analytics</Link></>}>
+      actions={<AnalyticsFilters {...{ period, setPeriod, source, setSource }}><SelectField label="Checkpoint" options={['v2', 'v1']} value={checkpoint} onChange={setCheckpoint} /></AnalyticsFilters>}>
+      <AnalyticsTabs current="before-after" role={actor.role} period={period} source={source} />
       {hasData ? <div className="workspace-review-grid">
         <Panel title="Top 20 alerts: before vs after" description={`${earlier} → ${checkpoint} · changes of at least five points count as Rose or Fell`}>
           <DataTable caption="Priority before and after checkpoint" rows={sorted} columns={[
@@ -179,21 +254,8 @@ export function AnalyticsBeforeAfter({ data }) {
               { key: 'id', label: 'Checkpoint' }, { key: 'rose', label: 'Rose' }, { key: 'fell', label: 'Fell' }, { key: 'fp', label: 'Suggests FP' }, { key: 'support', label: 'Low support' },
             ]} />
           </Panel>
-          <div className="workspace-heatmap"><Panel title="False-positive rate · signature × zone" description="Select a cell to inspect eligible feedback and example alerts.">
-            <DataTable caption="False-positive rate by signature and zone" rows={heatmapRows} columns={[
-              { key: 'id', label: 'Signature' },
-              ...zones.map((zone, index) => ({ key: zone, label: zone, render: ({ id, zoneCounts }) => {
-                const [n, fp] = zoneCounts[index]
-                const rate = Math.round(fp / n * 100)
-                const summary = n < 10 ? `Low label count · n=${n}` : `${rate}% · n=${n}`
-                return <Button aria-label={`${id} × ${zone}, ${summary}`} data-band={n < 10 ? 'limited' : rate >= 40 ? 'high' : 'low'}
-                  onClick={() => setCell({ signature: id, zone, counts: zoneCounts[index] })}>{summary}</Button>
-              } })),
-            ]} />
-          </Panel></div>
         </div>
       </div> : <Panel><EmptyState title="No feedback in this period" action={<Button onClick={() => { setPeriod('sample'); setSource('All') }}>Clear date range</Button>}>Widen the date range or change Source to see more.</EmptyState></Panel>}
-      {cell && <HeatmapDetails cell={cell} checkpoint={checkpoint} close={() => setCell(null)} />}
     </WorkspacePage>
   )
 }
@@ -208,7 +270,7 @@ const reportSamples = {
 const classNames = ['Confirmed Threat', 'False Positive', 'Needs Investigation']
 const shortClassNames = ['CT', 'FP', 'NI']
 
-export function RoundQualityReport({ data }) {
+export function RoundQualityReport({ actor, data }) {
   const [params] = useSearchParams()
   const [roundId, setRoundId] = useState(params.get('round') ?? 'B2')
   const [generated, setGenerated] = useState(roundId === 'B2' ? { id: 'B2', time: '28 Nov 2026, 10:12' } : null)
@@ -227,6 +289,13 @@ export function RoundQualityReport({ data }) {
     return sum + (votes / (pairs * 2)) ** 2
   }, 0)
   const kappa = expected && expected < 1 ? ((agreement - expected) / (1 - expected)).toFixed(2) : 'N/A'
+  const roundAgreements = data.rounds.filter(({ id, status }) => status === 'Closed' && reportSamples[id]).flatMap(({ id }) => {
+    const { matrix } = reportSamples[id]
+    const total = matrix.flat().reduce((sum, value) => sum + value, 0)
+    if (!total) return []
+    const matched = matrix.reduce((sum, row, index) => sum + row[index], 0)
+    return [[id, Number((matched / total * 100).toFixed(1))]]
+  })
 
   function exportReport() {
     downloadCsv(`sample-round-quality-${roundId}.csv`, [
@@ -240,6 +309,7 @@ export function RoundQualityReport({ data }) {
     actions={<><SelectField label="Round" value={roundId} onChange={setRoundId} options={data.rounds.filter(({ id }) => id !== 'B5').map(({ id, status }) => ({ value: id, label: `${id} · ${status}` }))} />
       <Button kind="primary" disabled={round?.status !== 'Closed' || !reportSamples[roundId]} onClick={() => setGenerated({ id: roundId, time: new Date().toLocaleString('en-GB') })}>Generate report</Button>
       <Button disabled={!sample} onClick={exportReport}>Export CSV</Button></>}>
+    <AnalyticsTabs current="round-quality" role={actor.role} period={params.get('period') ?? undefined} source={params.get('source') ?? undefined} />
     {sample ? <>
       <Notice>Generated {generated.time} · Sample data</Notice>
       <Stats items={[
@@ -255,6 +325,9 @@ export function RoundQualityReport({ data }) {
           ]} />
         </Panel>
       </div>
+      {roundAgreements.length > 0 && <Panel title="Agreement by round" description="Percentage agreement for closed rounds with paired reviews.">
+        <ReviewBars items={roundAgreements} />
+      </Panel>}
       <Panel title="Training eligibility"><Facts items={[
         ['Alerts in round', round.alerts], ['Not reviewed', round.alerts - reviewed], ['Unresolved', unresolved],
         ['Unadjudicated conflicts', conflicts.length], ['Flagged feedback', flagged],

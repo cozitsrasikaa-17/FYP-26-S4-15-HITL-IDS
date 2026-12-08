@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom'
 import { Download, Plus, Upload } from 'lucide-react'
 import { Badge, Button, DataTable, Facts, Field, Modal, Notice, Panel, SelectField, Stats, WorkspacePage } from './WorkspaceUI.jsx'
 import { downloadCsv } from './fileDownload.js'
-import { displayDate, isInDateRange } from './workspaceDemo.js'
+import { displayDate, isInDateRange, statusHistory, timestamp } from './workspaceDemo.js'
 import { fileHash, MAX_EVE_BYTES, overlaps, parseEve, subnet, zoneFor } from './networkData.js'
+import DailyBreakdown from './DailyBreakdown.jsx'
+import { groupByDay } from './dailyBreakdown.js'
 
 const emptyZone = { id: '', cidr: '', description: '' }
 const any = (label) => ({ value: '', label })
@@ -195,20 +197,41 @@ export function DataImport({ data, actor, commit, uploadByDefault = false }) {
   </WorkspacePage>
 }
 
-const emptyAudit = { event: '', user: '', from: '', to: '' }
+const emptyAudit = { event: '', user: '', alert: '', from: '', to: '' }
 
-export function AuditLog({ data }) {
+export function AuditLog({ actor, data }) {
   const [draft, setDraft] = useState(emptyAudit)
   const [filters, setFilters] = useState(emptyAudit)
-  const rows = data.audit.filter((row) => (!filters.event || row.event === filters.event) && (!filters.user || row.user === filters.user) && isInDateRange(row.time, filters))
+  const isLead = actor.role === 'lead'
+  const openRounds = new Set(data.rounds.filter(({ status }) => status === 'Open').map(({ id }) => id))
+  const blindAlerts = new Set(data.feedback.filter(({ round }) => openRounds.has(round)).map(({ alert }) => alert))
+  const tableEvents = isLead ? [
+    ...data.audit.filter(({ event, target }) => event !== 'Review status' && /^A-\d+$/i.test(target) && !blindAlerts.has(target)),
+    ...statusHistory.filter(({ alert }) => !blindAlerts.has(alert)).map(({ id, time, status, previous, analyst, alert }) => ({
+      id, time, user: data.users.find(({ name }) => name === analyst)?.id ?? analyst, target: alert,
+      event: 'Review status', transition: `${previous} → ${status}`,
+    })),
+  ].sort((a, b) => timestamp(b.time) - timestamp(a.time)) : data.audit
+  const dated = tableEvents.filter((row) => isInDateRange(row.time, filters))
+  const rows = dated.filter(({ event, user, target }) => (!filters.event || event === filters.event) &&
+    (!filters.user || user === filters.user) && target.toLowerCase().includes(filters.alert.trim().toLowerCase()))
+  const eventTypes = [...new Set(dated.map(({ event }) => event))].sort()
   const update = (key, value) => setDraft((old) => ({ ...old, [key]: value }))
   return <WorkspacePage title="Audit Log" description="Read-only events ordered by time, with the actor and affected record."
-    actions={<Button disabled={!rows.length} onClick={() => downloadCsv('sample-audit-log.csv', [
-      ['Time', 'User', 'Event', 'Target', 'Details'], ...rows.map(({ time, user, event, target, detail }) => [time, user, event, target, detail]),
+    actions={<Button disabled={!rows.length} onClick={() => downloadCsv('sample-audit-log.csv', isLead ? [
+      ['Time', 'User', 'Event', 'Alert', 'Before → After', 'Details'],
+      ...rows.map(({ time, user, event, target, transition, detail }) => [time, user, event, target, transition, detail]),
+    ] : [
+      ['Time', 'User', 'Event', 'Target', 'Details'],
+      ...rows.map(({ time, user, event, target, detail }) => [time, user, event, target, detail]),
     ])}><Download size={15} /> Export CSV</Button>}>
+    {dated.length > 0 && <Panel title="Events per day" description="Counts visible audit events by type for the selected dates.">
+      <DailyBreakdown data={groupByDay(dated, 'event', eventTypes)} series={eventTypes.map((label) => ({ label }))} />
+    </Panel>}
     <form className="workspace-filters" onSubmit={(event) => { event.preventDefault(); setFilters(draft) }}>
-      <SelectField label="Event" value={draft.event} onChange={(value) => update('event', value)} options={[any('All events'), ...new Set(data.audit.map(({ event }) => event))]} />
-      <SelectField label="User" value={draft.user} onChange={(value) => update('user', value)} options={[any('All users'), ...new Set(data.audit.map(({ user }) => user))]} />
+      <SelectField label="Event" value={draft.event} onChange={(value) => update('event', value)} options={[any('All events'), ...new Set(tableEvents.map(({ event }) => event))]} />
+      <SelectField label="User" value={draft.user} onChange={(value) => update('user', value)} options={[any('All users'), ...new Set(tableEvents.map(({ user }) => user))]} />
+      <Field label={isLead ? 'Alert' : 'Target'}><input value={draft.alert} onChange={(event) => update('alert', event.target.value)} /></Field>
       <Field label="From"><input type="date" value={draft.from} max={draft.to || undefined} onChange={(event) => update('from', event.target.value)} /></Field>
       <Field label="To"><input type="date" value={draft.to} min={draft.from || undefined} onChange={(event) => update('to', event.target.value)} /></Field>
       <Button type="submit" kind="primary">Apply</Button>
@@ -216,7 +239,9 @@ export function AuditLog({ data }) {
     </form>
     <Panel><DataTable caption="Audit events" rows={rows} columns={[
       { key: 'time', label: 'Time', render: (row) => displayDate(row.time, data.preferences.timezone) }, { key: 'user', label: 'User' },
-      { key: 'event', label: 'Event' }, { key: 'target', label: 'Target' }, { key: 'detail', label: 'Details' },
+      { key: 'event', label: 'Event' }, { key: 'target', label: isLead ? 'Alert' : 'Target' },
+      ...(isLead ? [{ key: 'transition', label: 'Before → After', render: ({ transition }) => transition ?? '—' }] : []),
+      { key: 'detail', label: 'Details', render: ({ detail }) => detail ?? '—' },
     ]} /></Panel>
   </WorkspacePage>
 }
