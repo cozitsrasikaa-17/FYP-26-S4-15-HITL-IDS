@@ -1,149 +1,51 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  Search,
-  RefreshCw,
-  Info,
-  ArrowUp,
-  ArrowDown,
-  X,
-  ChevronLeft,
-  ChevronRight
-} from 'lucide-react';
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceArea,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis
+} from 'recharts';
+import { Info } from 'lucide-react';
 import './AlertQueue.css';
 
-export const initialAlerts = [
-  {
-    id: 'A-10472',
-    assignedTo: 'analyst_a',
-    priority: 90,
-    baseScore: 68,
-    severity: '1 – High',
-    signature: 'ET SCAN Potential SSH Scan',
-    source: '172.16.0.1',
-    destination: '192.168.10.50:22',
-    time: '09:47:12',
-    date: '04 Jul 2017',
-    status: 'In Review',
-    change: 'Overridden',
-    version2: 82
-  },
-  {
-    id: 'A-10477',
-    assignedTo: 'analyst_b',
-    priority: 86,
-    baseScore: 72,
-    severity: '1 – High',
-    signature: 'ET SCAN Potential FTP Brute-Force',
-    source: '172.16.0.1',
-    destination: '192.168.10.50:21',
-    time: '09:12:44',
-    date: '04 Jul 2017',
-    status: 'Unreviewed',
-    change: 'Rose +14',
-    version2: 86
-  },
-  {
-    id: 'A-10481',
-    assignedTo: 'analyst_a',
-    priority: 81,
-    baseScore: 81,
-    severity: '1 – High',
-    signature: 'ET DOS Possible LOIC HTTP flood',
-    source: '172.16.0.1',
-    destination: '192.168.10.50:80',
-    time: '15:31:40',
-    date: '07 Jul 2017',
-    status: 'Unreviewed',
-    change: '',
-    version2: 81
-  },
-  {
-    id: 'A-10522',
-    assignedTo: 'analyst_b',
-    priority: 74,
-    baseScore: 65,
-    severity: '2 – Medium',
-    signature: 'ET SCAN Nmap Scripting Engine',
-    source: '172.16.0.1',
-    destination: '192.168.10.51:445',
-    time: '13:20:05',
-    date: '07 Jul 2017',
-    status: 'Unreviewed',
-    change: 'Rose +9',
-    version2: 74
-  },
-  {
-    id: 'A-10530',
-    assignedTo: 'analyst_a',
-    priority: 66,
-    baseScore: 66,
-    severity: '2 – Medium',
-    signature: 'ET POLICY SSH session in progress',
-    source: '192.168.10.8',
-    destination: '192.168.10.50:22',
-    time: '08:58:31',
-    date: '04 Jul 2017',
-    status: 'Unreviewed',
-    change: '',
-    version2: 61
-  },
-  {
-    id: 'A-10583',
-    assignedTo: 'analyst_b',
-    priority: 58,
-    baseScore: 58,
-    severity: '2 – Medium',
-    signature: 'ET SCAN Suspicious inbound to MSSQL',
-    source: '172.16.0.1',
-    destination: '192.168.10.51:1433',
-    time: '13:41:19',
-    date: '07 Jul 2017',
-    status: 'Reviewed',
-    change: '',
-    version2: 58
-  },
-  {
-    id: 'A-10511',
-    assignedTo: 'analyst_a',
-    priority: 17,
-    baseScore: 30,
-    severity: '3 – Low',
-    signature: 'ET POLICY Outbound DNS query to Google',
-    source: '192.168.10.12',
-    destination: '8.8.8.8:53',
-    time: '08:30:02',
-    date: '03 Jul 2017',
-    status: 'Unreviewed',
-    change: 'Fell -13',
-    version2: 17
-  },
-  {
-    id: 'A-10544',
-    assignedTo: 'analyst_b',
-    priority: 16,
-    baseScore: 24,
-    severity: '3 – Low',
-    signature: 'ET INFO HTTP Request to a *.top domain',
-    source: '192.168.10.14',
-    destination: '104.18.6.21:80',
-    time: '08:22:47',
-    date: '03 Jul 2017',
-    status: 'Reviewed',
-    change: 'Fell -8',
-    version2: 16
-  }
-];
+import {
+  alerts as sharedAlerts,
+  hourlyData,
+  highByHour,
+  OUTLIER_LIMIT,
+  hourRange,
+  getChangedAlerts,
+  readSavedReviews,
+  readOverrides,
+  withSavedState
+} from './alertsData.js';
+import {
+  groupedAlertGroups,
+  groupedAlertMembers
+} from './groupedAlertsData.js';
 
-const changedAlerts = [
-  { id: 'A-10477', signature: 'ET SCAN Potential FTP Brute-Force', severity: '1 – High', old: 72, next: 86, change: 'Rose +14', position: '2 →' },
-  { id: 'A-10472', signature: 'ET SCAN Potential SSH Scan · overridden 90', severity: '1 – High', old: 68, next: 82, change: 'Rose +14', position: '3 →' },
-  { id: 'A-10522', signature: 'ET SCAN Nmap Scripting Engine', severity: '2 – Medium', old: 65, next: 74, change: 'Rose +9', position: '5 →' },
-  { id: 'A-10530', signature: 'ET SCAN Possible Nmap User-Agent', severity: '2 – Medium', old: 55, next: 61, change: 'Rose +6', position: '22 → 15' },
-  { id: 'A-10583', signature: 'ET SCAN Potential VNC Scan', severity: '2 – Medium', old: 57, next: 63, change: 'Rose +6', position: '19 → 12' },
-  { id: 'A-10544', signature: 'ET POLICY Windows Update UA', severity: '3 – Low', old: 33, next: 26, change: 'Fell -7', position: '28 → 52' },
-  { id: 'A-10511', signature: 'ET INFO HTTP Request to a *.top domain', severity: '3 – Low', old: 24, next: 16, change: 'Fell -8', position: '8 →' },
-  { id: 'A-10498', signature: 'ET POLICY Outbound DNS query to Google', severity: '3 – Low', old: 30, next: 17, change: 'Fell -13', position: '7 →' }
-];
+// The alert data now lives in ONE shared file (alertsData.js) that the Alert Details page also reads.
+// Array order there = the order the queue had BEFORE Refresh (wireframe 10).
+export const initialAlerts = sharedAlerts;
+
+
+// Tiny line shapes for the "Signature count last hour" column.
+const sparkShapes = {
+  up: [8, 9, 8, 10, 9, 11, 12, 14, 17, 22, 30, 40],
+  rise: [20, 19, 22, 21, 24, 23, 27, 30, 31, 34, 37, 42],
+  zig: [20, 36, 18, 34, 16, 32, 20, 38, 18, 34, 22, 30],
+  zig2: [30, 18, 34, 22, 36, 20, 32, 16, 30, 22, 34, 26],
+  down: [34, 28, 36, 22, 30, 18, 26, 16, 22, 14, 18, 10],
+  wave: [26, 24, 30, 22, 28, 20, 26, 22, 28, 18, 24, 20]
+};
+
+// "What changed" drawer (wireframe 13): built from the shared alerts (moved 5+ points between v2 and v3).
+const changedAlerts = getChangedAlerts();
 
 function SeverityBadge({ severity }) {
   const type = severity.startsWith('1')
@@ -152,7 +54,8 @@ function SeverityBadge({ severity }) {
       ? 'medium'
       : 'low';
 
-  return <span className={`severity-badge ${type}`}>{severity}</span>;
+  // the pill shows only the word (High / Medium / Low), like the wireframe
+  return <span className={`severity-badge ${type}`}>{severity.split('– ')[1]}</span>;
 }
 
 function StatusBadge({ status }) {
@@ -163,49 +66,171 @@ function StatusBadge({ status }) {
   );
 }
 
+function Sparkline({ shape, hot }) {
+  const values = sparkShapes[shape] || sparkShapes.wave;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const points = values.map((value, index) => [
+    3 + (index / (values.length - 1)) * 64,
+    21 - ((value - min) / (max - min || 1)) * 17
+  ]);
+  const last = points[points.length - 1];
+  const color = hot ? '#b83a3a' : '#3b6fb0';
+
+  return (
+    <svg className="spark" viewBox="0 0 72 24" width="72" height="24" aria-hidden="true">
+      <polyline points={points.map((point) => point.join(',')).join(' ')} fill="none" stroke={color} strokeWidth="1.5" />
+      <circle cx={last[0]} cy={last[1]} r="2.4" fill={color} />
+    </svg>
+  );
+}
+
+function OutlierDot({ cx, cy, payload }) {
+  if (!payload || !payload.outlier || cx == null || cy == null) return <g key={`dot-${payload?.hour}`} />;
+  return (
+    <g key={`dot-${payload.hour}`}>
+      <circle cx={cx} cy={cy} r="8" fill="#fff" fillOpacity="0.6" stroke="#b83a3a" strokeWidth="1.6" />
+      <circle cx={cx} cy={cy} r="2.4" fill="#b83a3a" />
+    </g>
+  );
+}
+
+function HourTooltip({ active, payload }) {
+  if (!active || !payload || !payload.length) return null;
+  const { hour, count } = payload[0].payload;
+  return (
+    <div className="chart-tooltip">
+      <strong>{hourRange(hour)} UTC</strong>
+      <span>{count} alerts{count > OUTLIER_LIMIT ? ' · above median + 3×MAD' : ''}</span>
+      <em>Click to filter the list</em>
+    </div>
+  );
+}
+
 export default function AlertQueue() {
-  
-const [alerts, setAlerts] = useState(() => {
-  let savedReviews = {};
 
-  try {
-    savedReviews = JSON.parse(
-      localStorage.getItem('alertReviews') || '{}'
-    );
-  } catch {
-    savedReviews = {};
-  }
-
-  return initialAlerts.map(alert => {
-    if (savedReviews[alert.id]) {
-      return {
-        ...alert,
-        status: 'Reviewed'
-      };
-    }
-
-    return alert;
+  const [alerts, setAlerts] = useState(() => {
+    // saved reviews and manual overrides from the Details page (localStorage) are applied here
+    const savedReviews = readSavedReviews();
+    const overrides = readOverrides();
+    return sharedAlerts.map(alert => withSavedState(alert, savedReviews, overrides));
   });
-});
 
   const [isRefreshed, setIsRefreshed] = useState(false);
   const [isModelFallback, setIsModelFallback] = useState(false);
+  const [isBlindRound, setIsBlindRound] = useState(false);
+  const [isNothingImported, setIsNothingImported] = useState(false);
   const [showChanges, setShowChanges] = useState(false);
-  const [showWhy, setShowWhy] = useState(false);
-  const [whyAlert, setWhyAlert] = useState(null);
-  const [changeFilter, setChangeFilter] = useState('All');
+  const [showToast, setShowToast] = useState(false);
   const [search, setSearch] = useState('');
   const [severity, setSeverity] = useState('All');
+  const [category, setCategory] = useState('All');
+  const [classification, setClassification] = useState('All');
   const [reviewStatus, setReviewStatus] = useState('All');
   const [assignment, setAssignment] = useState('Anyone');
+  const [selectedHour, setSelectedHour] = useState(null);
   const [sortBy, setSortBy] = useState('Adaptive priority');
-  const [selectedAlert, setSelectedAlert] = useState('A-10472');
+  const [selectedAlert, setSelectedAlert] = useState(null);
   const [page, setPage] = useState(1);
-  const [changePage, setChangePage] = useState(1);
+  // WF21 – tracks which recurring alert groups are expanded
+  const [expandedGroups, setExpandedGroups] = useState([]);
 
-const filteredAlerts = useMemo(() => {
-    let result = [...alerts];
-  
+  // The toast hides itself after a few seconds.
+  useEffect(() => {
+    if (!showToast) return undefined;
+    const timer = setTimeout(() => setShowToast(false), 4000);
+    return () => clearTimeout(timer);
+  }, [showToast]);
+
+  const filteredAlerts = useMemo(() => {
+    // Picking an hour on the chart swaps in that hour's alerts (wireframe 11).
+    let result = isNothingImported
+      ? []
+      : selectedHour !== null
+        ? alerts.filter(alert => alert.hour === selectedHour && alert.date === '07 Jul')
+        : alerts.filter(alert => !alert.intervalOnly);
+
+    // Wireframe 10 and 11 sample display adjustments.
+    // Wireframe 14: apply model v3 priorities only after Refresh.
+    const refreshUpdates = {
+      '#1021': { priority: 78, change: 'Rose +7' },
+      'A-10472': { priority: 74, change: 'Rose +8' },
+      'A-10481': { priority: 71, change: 'Fell -6' },
+      'A-10477': { priority: 64, change: '' },
+      'A-10530': { priority: 52, change: 'Fell -8' },
+      'A-10544': { priority: 44, change: '' },
+      'A-10583': { priority: 33, change: '' },
+      'A-10511': { priority: 21, change: 'Fell -19' }
+    };
+
+    result = result.map(alert => {
+      // Keep the Wireframe 11 hourly sample behaviour unchanged.
+      if (alert.id === '#1021' && selectedHour !== null) {
+        return { ...alert, priority: 78, change: 'Rose +6' };
+      }
+
+      // Wireframe 15: show the NMAP manual override as 95.
+if (
+  selectedHour === null &&
+  assignment === 'Assigned to me' &&
+  alert.id === '#1021'
+) {
+  return {
+    ...alert,
+    priority: 95,
+    change: 'Overridden',
+    calculated: alert.calculated ?? 78
+  };
+}
+
+      // Preserve a manually saved NMAP override.
+      // This must be checked BEFORE applying the model v3 refresh score.
+      if (
+        selectedHour === null &&
+        alert.id === '#1021' &&
+        alert.change === 'Overridden'
+      ) {
+        return alert;
+      }
+
+      // Preserve the A-10472 status display.
+      if (selectedHour === null && alert.id === 'A-10472') {
+        return {
+          ...alert,
+          ...(isRefreshed || assignment === 'Assigned to me'
+            ? refreshUpdates[alert.id]
+            : {}),
+          status: 'Unreviewed'
+        };
+      }
+
+      // Wireframe 15:
+      // When "Assigned to me" is selected, show the updated target scores
+      // even before the general Refresh button has been pressed.
+      //
+      // Wireframe 14:
+      // In the normal queue, model v3 scores are still applied only after Refresh.
+      if (
+        selectedHour === null &&
+        (isRefreshed || assignment === 'Assigned to me') &&
+        refreshUpdates[alert.id]
+      ) {
+        return { ...alert, ...refreshUpdates[alert.id] };
+      }
+
+      // Before Refresh, keep the original Wireframe 10 NMAP score.
+      if (
+        selectedHour === null &&
+        alert.id === '#1021' &&
+        !isRefreshed &&
+        assignment !== 'Assigned to me'
+      ) {
+        return { ...alert, priority: 71, change: '' };
+      }
+
+      return alert;
+    });
+
     if (search.trim()) {
       const term = search.toLowerCase();
       result = result.filter(alert =>
@@ -214,11 +239,19 @@ const filteredAlerts = useMemo(() => {
           .includes(term)
       );
     }
-  
+
     if (severity !== 'All') {
       result = result.filter(alert => alert.severity === severity);
     }
-  
+
+    if (category !== 'All') {
+      result = result.filter(alert => alert.category === category);
+    }
+
+    if (classification !== 'All') {
+      result = result.filter(alert => alert.classification === classification);
+    }
+
     if (reviewStatus !== 'All') {
       result = result.filter(alert => alert.status === reviewStatus);
     }
@@ -228,19 +261,21 @@ const filteredAlerts = useMemo(() => {
         alert => alert.assignedTo === 'analyst_a'
       );
     }
-  
+
     if (isModelFallback) {
       result.sort((a, b) => {
         const scoreA =
           a.change === 'Overridden' ? a.priority : a.baseScore;
-    
+
         const scoreB =
           b.change === 'Overridden' ? b.priority : b.baseScore;
-    
+
         return scoreB - scoreA;
       });
-    } else if (sortBy === 'Baseline score') {
-      result.sort((a, b) => b.baseScore - a.baseScore);
+    } else if (sortBy === 'Newest first') {
+      // newest event first (date is "dd Mon", so compare the day number, then the time)
+      const stamp = alert => Number(alert.date.slice(0, 2)) * 10000 + Number(alert.time.replace(':', ''));
+      result.sort((a, b) => stamp(b) - stamp(a));
     } else if (sortBy === 'Original severity') {
       result.sort((a, b) => {
         const severityA = Number(a.severity[0]);
@@ -249,522 +284,598 @@ const filteredAlerts = useMemo(() => {
       });
     } else if (!isRefreshed) {
       // Before Refresh: preserve the original queue order.
-      // Do not reorder when model v2 priorities are updated.
+      // This keeps Wireframe 10 unchanged.
       result.sort((a, b) =>
-        initialAlerts.findIndex(item => item.id === a.id) -
-        initialAlerts.findIndex(item => item.id === b.id)
+        sharedAlerts.findIndex(item => item.id === a.id) -
+        sharedAlerts.findIndex(item => item.id === b.id)
+      );
+    } else if (assignment === 'Assigned to me') {
+      // Keep the original queue order for the Assigned to Me view.
+      result.sort((a, b) =>
+        sharedAlerts.findIndex(item => item.id === a.id) -
+        sharedAlerts.findIndex(item => item.id === b.id)
       );
     } else {
-      // After Refresh: reorder by model v2 adaptive priority.
+      // After Refresh: reorder by model v3 adaptive priority.
       result.sort((a, b) => b.priority - a.priority);
     }
-  
+
     return result;
   }, [
     alerts,
     search,
     severity,
+    category,
+    classification,
     reviewStatus,
     assignment,
+    selectedHour,
+    isNothingImported,
+    isModelFallback,
     sortBy,
     isRefreshed
-  ]); 
+  ]);
 
-  const visibleChanges = changedAlerts.filter(alert => {
-    if (changeFilter === 'Rose') return alert.change.startsWith('Rose');
-    if (changeFilter === 'Fell') return alert.change.startsWith('Fell');
-    return true;
+  
+  // WF21 – Build grouped rows separately.
+  // Keep filteredAlerts and WF10–WF16 logic unchanged.
+  const revokedGroups = JSON.parse(
+    localStorage.getItem('revokedAlertGroups') || '{}'
+  );
+
+  const savedReviews = readSavedReviews();
+  const overrides = readOverrides();
+
+  const displayAlerts = filteredAlerts.flatMap(alert => {
+    const group = groupedAlertGroups.find(
+      item => item.signature === alert.signature
+    );
+
+    if (!group) {
+      return [{ type: 'alert', alert }];
+    }
+
+    const members = groupedAlertMembers
+      .filter(member => member.groupId === group.id)
+      .map(member => withSavedState(member, savedReviews, overrides));
+
+    // If revoked, show all alerts independently.
+    if (revokedGroups[group.id]) {
+      return [
+        { type: 'alert', alert },
+        ...members.map(member => ({
+          type: 'alert',
+          alert: member,
+          isGroupMember: true
+        }))
+      ];
+    }
+
+    // Otherwise, show the expandable group.
+    return [
+      {
+        type: 'group',
+        group,
+        memberCount: members.length + 1
+      },
+      { type: 'alert', alert },
+      ...(expandedGroups.includes(group.id)
+        ? members.map(member => ({
+            type: 'alert',
+            alert: member,
+            isGroupMember: true
+          }))
+        : [])
+    ];
   });
-
-  const changesPerPage = 5;
-
-const totalChangePages = Math.ceil(
-  visibleChanges.length / changesPerPage
-);
-
-const paginatedChanges = visibleChanges.slice(
-  (changePage - 1) * changesPerPage,
-  changePage * changesPerPage
-);
 
   function handleRefresh() {
     setIsRefreshed(true);
     setSortBy('Adaptive priority');
     setShowChanges(false);
+    setShowToast(true);
   }
 
   function clearFilters() {
     setSearch('');
     setSeverity('All');
+    setCategory('All');
+    setClassification('All');
     setReviewStatus('All');
     setAssignment('Anyone');
+    setSelectedHour(null);
     setPage(1);
   }
+
+  function handleChartClick(state) {
+    const clickedHour = Number(state?.activeLabel);
+
+    if (
+      Number.isInteger(clickedHour) &&
+      hourlyData.some(item => item.hour === clickedHour)
+    ) {
+      setSelectedHour(current =>
+        current === clickedHour ? null : clickedHour
+      );
+      setPage(1);
+    }
+  }
+
+  const filtersActive =
+    search.trim() !== '' || severity !== 'All' || category !== 'All' ||
+    classification !== 'All' || reviewStatus !== 'All' || assignment !== 'Anyone';
+
+  // numbers in the "In this view" card
+  const toReview = selectedHour !== null
+    ? hourlyData[selectedHour].count
+    : filtersActive
+      ? filteredAlerts.filter(alert => alert.status !== 'Reviewed').length
+      : 842;
+
+  const highSeverity = selectedHour !== null
+    ? (highByHour[selectedHour] || 0)
+    : filtersActive
+      ? filteredAlerts.filter(alert => alert.severity.startsWith('1')).length
+      : 180;
+
+  let orderNote = '1,248 alerts · filters are kept when the order changes';
+
+  if (selectedHour !== null) {
+    orderNote = `${hourlyData[selectedHour].count} alerts in this interval · sorted by ${sortBy.toLowerCase()}`;
+  } else if (isModelFallback) {
+    orderNote = '1,248 alerts · model badges are hidden during fallback · no alert is hidden';
+  } else if (filtersActive) {
+    orderNote = `${filteredAlerts.length} matching alerts · filters are kept when the order changes`;
+  }
+
+  const totalPages = selectedHour !== null ? 4 : filtersActive ? 1 : 50;
+  const maxChange = Math.max(...changedAlerts.map(item => Math.abs(item.change)));
 
   return (
     <main className="alert-queue-page">
       <div className="alert-page-heading">
         <h1>Alert Queue</h1>
+        <span className="queue-sample-badge">Sample data</span>
         <p>Suricata alerts for review · original IDS severity is kept separate from priority</p>
       </div>
-      
+
       {isModelFallback && (
-  <div className="model-error-banner">
-    <Info size={17} />
-    <div>
-      <strong>Model unavailable – Baseline fallback active</strong>
-      <span>
-        The model could not be reached. Alerts are now sorted using
-        baseline scores. Manual priority overrides are preserved.
-      </span>
-    </div>
-  </div>
-)}
-      <section className={`priority-banner ${isRefreshed ? 'success' : ''}`}>
-        <Info size={17} />
-        <div className="priority-banner-text">
-          <strong>
-            {isRefreshed
-              ? 'Queue reordered with model v2 at 09:52'
-              : 'Priorities updated to model v2 (checkpoint after B2)'}
-          </strong>
-          <span>
-            {isRefreshed
-              ? `Your filters and selected alert ${selectedAlert} were kept. Badges stay until the next activation.`
-              : '312 alerts changed by 5 points or more. The queue order changes only when you refresh.'}
-          </span>
+        <div className="model-error-banner">
+          <Info size={17} />
+          <div>
+            <strong>Baseline fallback</strong>
+            <span>
+              Model v3 failed its integrity check at 09:52 and no earlier validated
+              model is usable. Priority uses the baseline score until a model is restored.
+            </span>
+          </div>
         </div>
-        {isRefreshed ? (
-          <span className="refresh-complete">Refresh complete</span>
-        ) : (
+      )}
+
+      {!isModelFallback && isBlindRound && (
+        <section className="priority-banner">
+          <Info size={17} />
+          <div className="priority-banner-text">
+            <strong>Blind round open: the classification filter shows your own decisions only.</strong>
+          </div>
+        </section>
+      )}
+
+      {!isModelFallback && !isBlindRound && !isRefreshed && !isNothingImported && (
+        <section className="priority-banner">
+          <Info size={17} />
+          <div className="priority-banner-text">
+            <strong>Priorities were updated to model v3. The order changes only when you press Refresh.</strong>
+          </div>
           <button className="primary-button refresh-button" onClick={handleRefresh}>
-            <RefreshCw size={14} /> Refresh
+            Refresh
           </button>
-        )}
-      </section>
+          <button className="secondary-button" onClick={() => setShowChanges(true)}>
+            What changed
+          </button>
+        </section>
+      )}
+
+      {!isNothingImported && (
+        <div className="queue-dashboard">
+          <section className="queue-card queue-chart-card">
+            <h2>Alerts per hour · Fri 07 Jul 2017 (UTC)</h2>
+            <div className="queue-chart-area">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={hourlyData} margin={{ top: 8, right: 10, left: -22, bottom: 0 }} onClick={handleChartClick}>
+                  <CartesianGrid vertical={false} stroke="#dfe5ec" strokeDasharray="3 3" />
+                  <XAxis
+                    dataKey="hour"
+                    type="number"
+                    domain={[0, 23]}
+                    ticks={[0, 4, 8, 12, 16, 20, 23]}
+                    tickFormatter={hour => `${String(hour).padStart(2, '0')}:00`}
+                    tick={{ fontSize: 9, fill: '#7b8798' }}
+                    tickLine={false}
+                    axisLine={{ stroke: '#c7d0db' }}
+                  />
+                  <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tick={{ fontSize: 9, fill: '#7b8798' }} tickLine={false} axisLine={false} />
+                  <Tooltip content={<HourTooltip />} cursor={{ stroke: '#9fb4cf', strokeDasharray: '3 3' }} />
+                  <ReferenceLine
+                    y={OUTLIER_LIMIT}
+                    stroke="#c0504d"
+                    strokeDasharray="4 3"
+                    label={{ value: 'median + 3×MAD (39)', position: 'insideTopLeft', fill: '#c0504d', fontSize: 9 }}
+                  />
+                  {selectedHour !== null && (
+                    <ReferenceArea
+                      x1={selectedHour}
+                      x2={selectedHour + 1}
+                      fill="#3b6fb0"
+                      fillOpacity={0.22}
+                      ifOverflow="visible"
+                      label={{ value: hourRange(selectedHour), position: 'left', fill: '#3b6fb0', fontSize: 9, fontWeight: 700 }}
+                    />
+                  )}
+                  <Area
+                    type="linear"
+                    dataKey="count"
+                    stroke="#3b6fb0"
+                    strokeWidth={2}
+                    fill="#dce6f2"
+                    dot={<OutlierDot />}
+                    activeDot={false}
+                    isAnimationActive={false}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          <section className="queue-card queue-stat-card">
+            <small>In this view</small>
+            <div className="queue-stat-numbers">
+              <div>
+                <strong>{toReview.toLocaleString()}</strong>
+                <span>{selectedHour !== null ? 'in this interval' : 'to review'}</span>
+              </div>
+              <div className="queue-stat-high">
+                <strong>{highSeverity.toLocaleString()}</strong>
+                <span>high severity</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
 
       <section className="alert-filters">
-        <label className="filter-field search-field">
-          <span>Search</span>
-          <div className="search-input-wrap">
-            <Search size={14} />
-            <input
-              value={search}
-              onChange={event => { setSearch(event.target.value); setPage(1); }}
-              placeholder="Signature, ID, IP..."
-            />
-          </div>
-        </label>
+        <input
+          className="queue-search"
+          value={search}
+          onChange={event => { setSearch(event.target.value); setPage(1); }}
+          placeholder="Search signature, IP"
+          aria-label="Search signature or IP"
+        />
 
-        <label className="filter-field">
-          <span>Orig. severity</span>
-          <select value={severity} onChange={event => { setSeverity(event.target.value); setPage(1); }}>
-            <option>All</option>
-            <option>1 – High</option>
-            <option>2 – Medium</option>
-            <option>3 – Low</option>
-          </select>
-        </label>
+        <select value={severity} onChange={event => { setSeverity(event.target.value); setPage(1); }} aria-label="Severity">
+          <option value="All">All severities</option>
+          <option>1 – High</option>
+          <option>2 – Medium</option>
+          <option>3 – Low</option>
+        </select>
 
-        <label className="filter-field">
-          <span>Review status</span>
-          <select value={reviewStatus} onChange={event => { setReviewStatus(event.target.value); setPage(1); }}>
-            <option>All</option>
-            <option>Unreviewed</option>
-            <option>In Review</option>
-            <option>Reviewed</option>
-          </select>
-        </label>
+        <select value={category} onChange={event => { setCategory(event.target.value); setPage(1); }} aria-label="Category">
+          <option value="All">All categories</option>
+          <option>Attempted Info Leak</option>
+          <option>Policy Violation</option>
+          <option>Denial of Service</option>
+          <option>Misc Activity</option>
+        </select>
 
-        <label className="filter-field">
-          <span>Classification</span>
-          <select defaultValue="All">
-            <option>All</option>
-            <option>True Positive</option>
-            <option>False Positive</option>
-            <option>Benign</option>
-          </select>
-        </label>
+        <select value={classification} onChange={event => { setClassification(event.target.value); setPage(1); }} aria-label="Classification">
+          <option value="All">{isBlindRound ? 'My decisions only' : 'Any classification'}</option>
+          <option>Confirmed Threat</option>
+          <option>False Positive</option>
+          <option>Needs Investigation</option>
+        </select>
 
-        <label className="filter-field">
-          <span>Category</span>
-          <select defaultValue="All">
-            <option>All</option>
-            <option>Network</option>
-            <option>Malware</option>
-            <option>Policy</option>
-          </select>
-        </label>
+        <select value={reviewStatus} onChange={event => { setReviewStatus(event.target.value); setPage(1); }} aria-label="Review status">
+          <option value="All">Any status</option>
+          <option>Unreviewed</option>
+          <option>In Review</option>
+          <option>Reviewed</option>
+        </select>
 
-        <label className="filter-field date-field">
-          <span>Event date (UTC)</span>
-          <select defaultValue="3–7 Jul 2017">
-            <option>3–7 Jul 2017</option>
-            <option>Last 24 hours</option>
-            <option>Last 7 days</option>
-          </select>
+        <label className="queue-checkbox">
+          <input
+            type="checkbox"
+            checked={assignment === 'Assigned to me'}
+            onChange={event => { setAssignment(event.target.checked ? 'Assigned to me' : 'Anyone'); setPage(1); }}
+          />
+          Assigned to me
         </label>
-
-        <label className="filter-field">
-          <span>Assignment</span>
-          <select value={assignment} onChange={event => setAssignment(event.target.value)}>
-            <option>Anyone</option>
-            <option>Assigned to me</option>
-          </select>
-        </label>
-
-        <button className="primary-button apply-button" onClick={() => setPage(1)}>
-          Apply
-        </button>
       </section>
 
-      {assignment === 'Assigned to me' && (
+      <div className="queue-order-row">
+        <span className="queue-order-label">Order by</span>
+        <div className="sort-control">
+          {['Adaptive priority', 'Newest first', 'Original severity'].map(option => (
+            <button
+              key={option}
+              className={sortBy === option ? 'selected' : ''}
+              onClick={() => { setSortBy(option); setPage(1); }}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+        {filteredAlerts.length === 0 && (
+          <button className="secondary-button" onClick={handleRefresh}>Refresh</button>
+        )}
+        {!isNothingImported && <span className="queue-order-note">{orderNote}</span>}
+      </div>
+
+      {(selectedHour !== null || assignment === 'Assigned to me') && (
         <div className="active-filter-chip">
-          Assigned to me <button onClick={() => setAssignment('Anyone')}><X size={12} /></button>
+          <span className="queue-order-label">Active filters</span>
+          {selectedHour !== null && (
+            <span className="queue-chip">
+              Time: Fri 07 Jul 2017 · {hourRange(selectedHour)} UTC
+              <button onClick={() => setSelectedHour(null)} aria-label="Remove time filter">✕</button>
+            </span>
+          )}
+          {assignment === 'Assigned to me' && (
+            <span className="queue-chip">
+              Assigned to me
+              <button onClick={() => setAssignment('Anyone')} aria-label="Remove assigned to me filter">✕</button>
+            </span>
+          )}
           <button className="clear-all-button" onClick={clearFilters}>Clear all</button>
+          {selectedHour !== null && <a className="queue-back-link" href="/">← Back to Overview</a>}
         </div>
       )}
 
       <section className="alerts-panel">
-        <div className="alerts-panel-header">
-          <div>
-            <strong>Alerts</strong>
-            <span className="order-description">
-            {sortBy === 'Adaptive priority'
-              ? isRefreshed
-                ? 'Order as of 09:52 (v2)'
-                : 'Order as of 08:50 (v1)'
-              : `Sorted by ${sortBy.toLowerCase()}`}
-            </span>
-            <span className="blind-note">
-              Blind round B3: classification filter shows your own decisions only
-            </span>
-          </div>
-
-          <div className="sort-control">
-            <span>Order by</span>
-            {['Adaptive priority', 'Baseline score', 'Original severity'].map(option => (
-              <button
-                key={option}
-                className={sortBy === option ? 'selected' : ''}
-                onClick={() => { setSortBy(option); setPage(1); }}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-          <button
-  className="secondary-button"
-  onClick={() => setIsModelFallback(prev => !prev)}
->
-  {isModelFallback ? 'Restore model' : 'Simulate model failure'}
-</button>
-        </div>
-
         {filteredAlerts.length === 0 ? (
-  <div className="no-matching-alerts">
-    <div className="empty-icon">
-      <Info size={24} />
-    </div>
+          <div className="no-matching-alerts">
+            <div className="empty-icon">
+              <Info size={24} />
+            </div>
 
-    {alerts.length === 0 ? (
-      <>
-        <h3>No alerts</h3>
-        <p>
-          No alerts have been imported yet.
-          An Admin can import an EVE JSON file to get started.
-        </p>
-      </>
-    ) : assignment === 'Assigned to me' ? (
-      <>
-        <h3>No alerts in this view</h3>
-        <p>
-          Nothing is assigned to you.
-          Try changing the assignment filter to Anyone.
-        </p>
-        <button
-          className="secondary-button"
-          onClick={() => {
-            setAssignment('Anyone');
-            setPage(1);
-          }}
-        >
-          View all alerts
-        </button>
-      </>
-    ) : (
-      <>
-        <h3>No matching alerts</h3>
-        <p>
-          No alert matches the current filters.
-          Clear filters or widen the time range.
-        </p>
-        <button
-          className="secondary-button"
-          onClick={clearFilters}
-        >
-          Clear filters
-        </button>
-      </>
-    )}
-  </div>
-) : (
+            {isNothingImported || alerts.length === 0 ? (
+              <>
+                <h3>No alerts</h3>
+                <p>
+                  Alerts appear here after the System Admin imports an EVE file.
+                </p>
+              </>
+            ) : (
+              <>
+                <h3>No matching alerts</h3>
+                <p>
+                  Try a different search or clear the filters.
+                </p>
+                <button
+                  className="primary-button"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </button>
+              </>
+            )}
+          </div>
+        ) : (
           <>
             <div className="alerts-table-wrap">
               <table className="alerts-table">
                 <thead>
                   <tr>
-                    <th>Priority score ↕</th>
-                    <th>Orig. severity ↕</th>
-                    <th>Base score</th>
+                    <th>Priority</th>
+                    <th>Severity</th>
+                    <th>Base</th>
                     <th>Signature</th>
                     <th>Source → Destination</th>
-                    <th>Time (UTC) ↕</th>
-                    <th>Review status ↕</th>
+                    <th className="spark-heading">Signature count<br />last hour</th>
+                    <th>Time</th>
+                    <th>Status</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {filteredAlerts.map(alert => (
-                    <tr
-                      key={alert.id}
-                      className={selectedAlert === alert.id ? 'selected-alert-row' : ''}
-                      onClick={() => {
-                        setSelectedAlert(alert.id);
-                        window.location.href = '/details';
-                      }}
-                    >
-                      <td>
-                      <strong className="priority-score">
-                      {isModelFallback
-                      ? alert.change === 'Overridden'
-                      ? alert.priority
-                      : alert.baseScore
-                      : alert.priority}
-                      </strong>
-                        {alert.change && (
-                          <span className="change-pill">
-                            {alert.change === 'Overridden' ? 'Overridden' : alert.change}
-                          </span>
-                        )}
-                        {alert.change === 'Overridden' && (
-                          <small className="calculated-score">Calculated {alert.version2} · v2</small>
-                        )}
-                      </td>
-                      <td><SeverityBadge severity={alert.severity} /></td>
-                      <td>{alert.baseScore}</td>
-                      <td className="signature-cell">{alert.signature}</td>
-                      <td>
-                        <div>{alert.source} → {alert.destination}</div>
-                        <small className="direction-note">external → internal-lan</small>
-                      </td>
-                      <td>
-                        <div>{alert.time}</div>
-                        <small className="direction-note">{alert.date}</small>
-                      </td>
-                      <td><StatusBadge status={alert.status} /></td>
-                    </tr>
-                  ))}
-                </tbody>
+                
+<tbody>
+  {displayAlerts.map((item, index) => {
+    // WF21 – Group header row
+    if (item.type === 'group') {
+      const isExpanded = expandedGroups.includes(item.group.id);
+
+      return (
+        <tr key={item.group.id} className="group-header-row">
+          <td colSpan={8}>
+            <div className="group-header-content">
+              <button
+                type="button"
+                className="group-toggle-button"
+                onClick={() => {
+                  setExpandedGroups(current =>
+                    current.includes(item.group.id)
+                      ? current.filter(id => id !== item.group.id)
+                      : [...current, item.group.id]
+                  );
+                }}
+              >
+                {isExpanded ? '▼' : '▶'}
+              </button>
+
+              <strong>{item.group.label}</strong>
+              <span className="grouped-badge">Grouped</span>
+              <span className="group-member-count">
+                {item.memberCount} alerts
+              </span>
+            </div>
+          </td>
+        </tr>
+      );
+    }
+
+    const alert = item.alert;
+    const isGroupMember = item.isGroupMember || false;
+
+    const score = isModelFallback
+      ? alert.change === 'Overridden'
+        ? alert.priority
+        : alert.baseScore
+      : alert.priority;
+
+    const severityClass = alert.severity.startsWith('1')
+      ? 'sev-high'
+      : alert.severity.startsWith('2')
+        ? 'sev-medium'
+        : 'sev-low';
+
+    const highlighted = selectedAlert === alert.id ||
+      (!selectedAlert && index === 0);
+
+    const showChange = alert.change &&
+      (alert.change === 'Overridden' || !isModelFallback);
+
+    return (
+      <tr
+        key={alert.id}
+        className={`${severityClass} ${highlighted ? 'selected-alert-row' : ''} ${isGroupMember ? 'group-member-row' : ''}`}
+        onClick={() => {
+          setSelectedAlert(alert.id);
+          window.location.href = `/details?id=${encodeURIComponent(alert.id)}`;
+        }}
+      >
+        <td>
+          <div className="score-line">
+            <strong className="priority-score">{score}</strong>
+            {showChange && (
+              <span className={`change-pill ${alert.change.split(' ')[0].toLowerCase()}`}>
+                {alert.change.startsWith('Rose') ? '▲ ' : alert.change.startsWith('Fell') ? '▼ ' : ''}
+                {alert.change.replace('-', '−')}
+              </span>
+            )}
+          </div>
+          <span className="priority-bar">
+            <span
+              className={alert.change === 'Overridden' ? 'overridden' : isModelFallback ? 'muted' : score >= 70 ? 'hot' : ''}
+              style={{ width: `${Math.min(score, 100)}%` }}
+            />
+          </span>
+          {alert.change === 'Overridden' && (
+            <small className="calculated-score">Calculated {alert.calculated ?? alert.version2} · v3</small>
+          )}
+        </td>
+        <td><SeverityBadge severity={alert.severity} /></td>
+        <td>{alert.baseScore}</td>
+        <td className="signature-cell">
+          <strong>{alert.signature}</strong>
+          {alert.tag && !isModelFallback && (
+            <span className={`signature-tag ${alert.tag.kind}`}>{alert.tag.text}</span>
+          )}
+        </td>
+        <td>
+          <div>{alert.source}</div>
+          <small className="direction-note">→ {alert.destination}</small>
+        </td>
+        <td><Sparkline shape={alert.spark} hot={alert.hot} /></td>
+        <td>
+          <small className="direction-note date-note">{alert.date}</small>
+          <div>{alert.time}</div>
+        </td>
+        <td><StatusBadge status={alert.status} /></td>
+      </tr>
+    );
+  })}
+</tbody>
               </table>
             </div>
 
             <div className="table-footer">
-              <span>Showing {filteredAlerts.length} alerts · sample data</span>
               <div className="pagination">
-                <button disabled={page === 1} onClick={() => setPage(page - 1)}>
-                  <ChevronLeft size={14} />
-                </button>
-                <button className="current-page">{page}</button>
-                <button onClick={() => setPage(page + 1)}>2</button>
-                <button onClick={() => setPage(page + 1)}>3</button>
-                <span>...</span>
-                <button onClick={() => setPage(52)}>52</button>
-                <button onClick={() => setPage(page + 1)}>
-                  <ChevronRight size={14} />
-                </button>
+                <span>Page {page} of {totalPages}</span>
+                <button disabled={page === 1} onClick={() => setPage(page - 1)}>‹ Prev</button>
+                <button className={page === 1 ? 'current-page' : ''} onClick={() => setPage(1)}>1</button>
+                {totalPages > 1 && <button className={page === 2 ? 'current-page' : ''} onClick={() => setPage(2)}>2</button>}
+                {totalPages > 2 && <button className={page === 3 ? 'current-page' : ''} onClick={() => setPage(3)}>3</button>}
+                {totalPages > 4 && <span>…</span>}
+                {totalPages > 3 && <button className={page === totalPages ? 'current-page' : ''} onClick={() => setPage(totalPages)}>{totalPages}</button>}
+                <button disabled={page === totalPages} onClick={() => setPage(page + 1)}>Next ›</button>
+                <span>Rows per page: 25</span>
               </div>
             </div>
           </>
         )}
       </section>
 
-      <div className="what-changed-link-row">
-        <button className="what-changed-link" onClick={() => setShowChanges(true)}>
-          What changed
+      {/* Demo buttons (like your "Simulate model failure") for showing the wireframe variants */}
+      <section className="queue-demo">
+        <strong>Demo states</strong>
+        <button className={isModelFallback ? 'on' : ''} onClick={() => setIsModelFallback(prev => !prev)}>
+          {isModelFallback ? 'Restore model' : 'Simulate model failure'}
         </button>
-      </div>
+        <button className={isBlindRound ? 'on' : ''} onClick={() => setIsBlindRound(prev => !prev)}>
+          Simulate blind round
+        </button>
+        <button className={isNothingImported ? 'on' : ''} onClick={() => setIsNothingImported(prev => !prev)}>
+          Simulate no alerts
+        </button>
+      </section>
 
+      {/* What changed: side drawer (wireframe 13) */}
       {showChanges && (
-        <div className="modal-backdrop" onClick={() => setShowChanges(false)}>
-          <section className="changes-modal" onClick={event => event.stopPropagation()}>
-            <div className="modal-heading">
-              <div>
-                <h2>What changed · model v2 (checkpoint after B2)</h2>
-                <p>Alerts whose calculated priority moved by 5 points or more. The queue keeps its current order until you select Refresh.</p>
+        <div className="drawer-backdrop" onClick={() => setShowChanges(false)}>
+          <aside className="changes-drawer" onClick={event => event.stopPropagation()}>
+            <div className="drawer-header">
+              <strong>What changed</strong>
+              <button className="icon-button" onClick={() => setShowChanges(false)}>✕</button>
+            </div>
+
+            <div className="drawer-body">
+              <p className="drawer-summary">
+                Showing {changedAlerts.length} of 401 alerts that moved by 5 points or more (214 rose · 187 fell)
+              </p>
+
+              <div className="diverging-chart">
+                {changedAlerts.map(item => {
+                  const width = (Math.abs(item.change) / maxChange) * 46;
+                  const rose = item.change > 0;
+
+                  return (
+                    <div className="diverging-row" key={item.id}>
+                      <span className="diverging-label">{item.id} {item.label}</span>
+                      <div className="diverging-track">
+                        <span className="diverging-axis" />
+                        <span
+                          className={`diverging-bar ${rose ? 'rose' : 'fell'}`}
+                          style={rose ? { left: '52%', width: `${width}%` } : { right: '48%', width: `${width}%` }}
+                        />
+                        <span
+                          className="diverging-value"
+                          style={rose ? { left: `calc(52% + ${width}% + 5px)` } : { right: `calc(48% + ${width}% + 5px)` }}
+                        >
+                          {rose ? `+${item.change}` : `−${Math.abs(item.change)}`}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-              <button className="icon-button" onClick={() => setShowChanges(false)}><X size={20} /></button>
+
+              <p className="diverging-axis-title">Priority score change (points)</p>
+              <p className="diverging-legend">
+                <i className="key fell" /> moved down <i className="key rose" /> moved up · Showing {changedAlerts.length} of 401
+              </p>
+              <p className="drawer-largest">
+                Largest moves: +38 and −36 (<a href="/">Analytics › Before / After</a>)
+              </p>
             </div>
 
-            <div className="change-summary">
-              <span>312 changed</span>
-              <span>↑ Rose 168</span>
-              <span>↓ Fell 144</span>
-              <span className="never-fall">Severity-1 never fall</span>
-            </div>
-
-            <div className="change-tabs">
-              {['All', 'Rose', 'Fell'].map(option => (
-                <button
-                  key={option}
-                  className={changeFilter === option ? 'active' : ''}
-                  onClick={() => {
-                    setChangeFilter(option);
-                    setChangePage(1);
-                  }}
-                >
-                  {option}
-                </button>
-              ))}
-            </div>
-
-            <div className="changes-table-wrap">
-              <table className="changes-table">
-                <thead>
-                  <tr>
-                    <th>Alert</th>
-                    <th>Orig. severity</th>
-                    <th>v1 → v2</th>
-                    <th>Change</th>
-                    <th>Position → after Refresh</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                {paginatedChanges.map(alert => (
-                    <tr key={alert.id}>
-                      <td><strong>{alert.id}</strong><small>{alert.signature}</small></td>
-                      <td><SeverityBadge severity={alert.severity} /></td>
-                      <td>{alert.old} → {alert.next}</td>
-                      <td><span className="change-pill">{alert.change}</span></td>
-                      <td>{alert.position}</td>
-                      <td><button className="why-button"onClick={() => {setWhyAlert(alert);setShowWhy(true);}}>Why?</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            
-            <div className="changes-pagination">
-              <button
-                className="secondary-button"
-                disabled={changePage === 1}
-                onClick={() => setChangePage(prev => prev - 1)}
-              >
-                Previous
-              </button>
-
-              <span>
-                Page {changePage} of {Math.max(totalChangePages, 1)}
-              </span>
-
-              <button
-                className="secondary-button"
-                disabled={changePage >= totalChangePages}
-                onClick={() => setChangePage(prev => prev + 1)}
-              >
-                Next
-              </button>
-            </div>
-            <div className="modal-info">
-              <Info size={16} />
-              <div>
-                <strong>Badges and scores already show model v2; only the row order waits for Refresh.</strong>
-                <p>Your filters and selected alert are kept when you refresh.</p>
-              </div>
-            </div>
-
-            <div className="modal-actions">
+            <div className="drawer-footer">
               <button className="secondary-button" onClick={() => setShowChanges(false)}>Close</button>
-              <button className="primary-button" onClick={handleRefresh}>
-                <RefreshCw size={14} /> Refresh queue
-              </button>
+              <button className="primary-button" onClick={handleRefresh}>Refresh and apply new order</button>
             </div>
-          </section>
+          </aside>
         </div>
       )}
-            {showWhy && whyAlert && (
-        <div
-          className="modal-backdrop"
-          onClick={() => setShowWhy(false)}
-        >
-          <section
-            className="changes-modal why-modal"
-            onClick={event => event.stopPropagation()}
-          >
-            <div className="modal-heading">
-              <div>
-                <h2>Why did this priority change?</h2>
-                <p>
-                  Model v1 vs model v2 · Checkpoint after B2
-                </p>
-              </div>
 
-              <button
-                className="icon-button"
-                onClick={() => setShowWhy(false)}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="why-alert-info">
-              <strong>{whyAlert.id}</strong>
-              <p>{whyAlert.signature}</p>
-              <span>
-                Original severity: {whyAlert.severity}
-              </span>
-            </div>
-
-            <div className="why-score-grid">
-              <div>
-                <span>Model v1</span>
-                <strong>{whyAlert.old}</strong>
-              </div>
-
-              <div>
-                <span>Model v2</span>
-                <strong>{whyAlert.next}</strong>
-              </div>
-
-              <div>
-                <span>Change</span>
-                <strong>{whyAlert.change}</strong>
-              </div>
-            </div>
-
-            <div className="modal-info">
-              <Info size={16} />
-              <div>
-                <strong>Model priority update</strong>
-                <p>
-                  The calculated priority changed between model
-                  versions. This view shows the score comparison;
-                  detailed feature-level reasons are not available
-                  in the current sample data.
-                </p>
-              </div>
-            </div>
-
-            <div className="modal-actions">
-              <button
-                className="secondary-button"
-                onClick={() => setShowWhy(false)}
-              >
-                Close
-              </button>
-            </div>
-          </section>
-        </div>
+      {showToast && (
+        <div className="queue-toast" role="status">✓ Order updated to model v3</div>
       )}
     </main>
   );
