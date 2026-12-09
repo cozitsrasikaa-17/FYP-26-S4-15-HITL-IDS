@@ -140,9 +140,10 @@ const rounds = [
   { id: 'B5', batch: 'B5 holdout', alerts: 200, reviewers: [], status: 'Locked', detail: 'Never reviewed', time: '—' },
 ]
 
+const deviceTimezone = new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 const initial = {
   feedback, conflicts, investigations, flags, users, weightVersions, models, activeModel: 'v2', zones, imports, audit, rounds,
-  preferences: { timezone: 'Asia/Kuala_Lumpur', rows: 25 }, importKeys: [],
+  preferences: { timezone: deviceTimezone, rows: 25 }, importKeys: [],
 }
 
 const storageKey = 'hitl-ids-workspace-demo-v1'

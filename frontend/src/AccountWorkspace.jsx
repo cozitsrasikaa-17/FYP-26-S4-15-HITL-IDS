@@ -3,11 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Badge, Button, Check, DataTable, EmptyState, Facts, Field, Modal, Notice, Panel, SelectField, Stats, WorkspacePage } from './WorkspaceUI.jsx'
 import { classificationTone, displayDate } from './workspaceDemo.js'
 
-const zones = [
-  { value: 'Asia/Kuala_Lumpur', label: 'Asia/Kuala_Lumpur (UTC+08:00)' },
-  { value: 'Asia/Shanghai', label: 'Asia/Shanghai (UTC+08:00)' },
-  { value: 'UTC', label: 'UTC' }, { value: 'America/New_York', label: 'America/New_York' },
-]
+const supportedTimezones = Intl.supportedValuesOf?.('timeZone') ?? ['Asia/Kuala_Lumpur', 'Asia/Shanghai', 'America/New_York']
 const rules = [
   ['Idle session timeout', '30 minutes'], ['Failed sign-ins before lock', '5 · Locked for 15 minutes'],
   ['Minimum password length', '12 characters'], ['Priority range', '0–100'],
@@ -20,6 +16,8 @@ export function Preferences({ data, commit, actor }) {
   const [rows, setRows] = useState(String(data.preferences.rows))
   const [message, setMessage] = useState('')
   const [locked, setLocked] = useState(Boolean(data.formalLock))
+  const zones = [...new Set(['UTC', data.preferences.timezone, ...supportedTimezones])]
+    .map((value) => ({ value, label: value.replaceAll('_', ' ') }))
 
   function save(event) {
     event.preventDefault()
