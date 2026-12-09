@@ -1,219 +1,132 @@
 import { useEffect, useState } from 'react'
-import './App.css'
-import { LayoutDashboard, LockKeyhole, ShieldCheck, Target, List, FileText, Search, Bell } from 'lucide-react'
+import {
+  Activity,
+  Database,
+  FileText,
+  LayoutDashboard,
+  List,
+  LogOut,
+  Network,
+  ShieldCheck,
+  Target,
+} from 'lucide-react'
 import Evaluation from './Evaluation.jsx'
 import Overview from './Overview.jsx'
 import Login from './Login.jsx'
 import AlertQueue from './AlertQueue.jsx'
-import AlertDetails from './AlertDetails.jsx' // Import teammate's new details page
+import AlertDetails from './AlertDetails.jsx'
 import OverrideRefusals from './OverrideRefusals.jsx'
+import DataImport from './DataImport.jsx'
+import NetworkZones from './NetworkZones.jsx'
 import { downloadEvaluationDemo, evaluationDemoBatches } from './evaluationDemo.js'
 import { emptyOverview, overviewSamples } from './overviewDemo.js'
+import './App.css'
+
+const navItems = [
+  { label: 'Overview', href: '/', icon: LayoutDashboard, route: 'overview' },
+  { label: 'Alert Queue', href: '/queue', icon: List, route: 'queue' },
+  { label: 'Evaluation', href: '/evaluation', icon: Target, route: 'evaluation' },
+  { label: 'Data Import', href: '/data-import', icon: Database, route: 'dataImport' },
+  { label: 'Network Zones', href: '/network-zones', icon: Network, route: 'networkZones' },
+  { label: 'Override Refusals', href: '/override-refusals', icon: FileText, route: 'overrideRefusals' },
+]
 
 export default function App() {
   const [range, setRange] = useState('all')
   const [scenario, setScenario] = useState('sample')
   const isSample = scenario === 'sample'
-  
-  // Route checks
-  const isEvaluation = /^\/evaluation\/?$/.test(window.location.pathname)
-  const isLogin = /^\/login\/?$/.test(window.location.pathname)
-  const isQueue = /^\/queue\/?$/.test(window.location.pathname)
-  const isDetails = /^\/details\/?$/.test(window.location.pathname) // Details page route
-  const isOverrideRefusals = /^\/override-refusals\/?$/.test(window.location.pathname)
 
-  // Dynamic page title
-  useEffect(() => {
-    let pageTitle = 'Overview'
-    if (isEvaluation) pageTitle = 'Evaluation'
-    if (isLogin) pageTitle = 'Login'
-    if (isQueue) pageTitle = 'Alert Queue'
-    if (isDetails) pageTitle = 'Alert Details'
-    if (isOverrideRefusals) pageTitle = 'Priority Override Refusals'
-    
-    document.title = `${pageTitle} | HITL IDS`
-  }, [isEvaluation, isLogin, isQueue, isDetails])
-
-  // If on the Login page, return full screen without sidebar
-  if (isLogin) {
-    return <Login />
+  const path = window.location.pathname
+  const route = {
+    login: /^\/login\/?$/.test(path),
+    evaluation: /^\/evaluation\/?$/.test(path),
+    queue: /^\/queue\/?$/.test(path),
+    details: /^\/details\/?$/.test(path),
+    overrideRefusals: /^\/override-refusals\/?$/.test(path),
+    dataImport: /^\/data-import\/?$/.test(path),
+    networkZones: /^\/network-zones\/?$/.test(path),
   }
+  const activeRoute = Object.keys(route).find((key) => route[key]) || 'overview'
+  const pageTitle = route.login ? 'Login'
+    : route.evaluation ? 'Evaluation'
+      : route.queue ? 'Alert Queue'
+        : route.details ? 'Alert Details'
+          : route.overrideRefusals ? 'Override Refusals'
+            : route.dataImport ? 'Data Import'
+              : route.networkZones ? 'Network Zones'
+                : 'Overview'
+
+  useEffect(() => {
+    document.title = `${pageTitle} | HITL IDS`
+  }, [pageTitle])
+
+  if (route.login) return <Login />
 
   return (
-    <div className="overview-preview">
-      {/* Sidebar */}
-      <aside className="overview-sidebar" aria-label="Dashboard navigation">
-        <div className="overview-brand">
-          <ShieldCheck size={24} aria-hidden="true" />
-          <div>
-            <strong>HITL IDS</strong>
-            <span>Security Operations</span>
+    <div className="dashboard-shell">
+      <header className="dashboard-header">
+        <a className="dashboard-brand" href="/" aria-label="HITL IDS Dashboard home">
+          <ShieldCheck size={17} strokeWidth={2.4} />
+          <strong>HITL IDS Dashboard</strong>
+        </a>
+        <label className="dashboard-search">
+          <span className="sr-only">Search alerts, IPs, signatures</span>
+          <input type="search" placeholder="⌕  Search alerts, IPs, signatures" />
+        </label>
+        <div className="dashboard-model"><Activity size={12} /> Model v3 <span>· updated 09:50</span></div>
+        <div className="dashboard-user">Security Analyst · analyst01</div>
+        <a className="dashboard-logout" href="/login"><LogOut size={12} /> Logout</a>
+      </header>
+
+      <div className="dashboard-body">
+        <aside className="dashboard-sidebar" aria-label="Dashboard navigation">
+          <nav className="dashboard-nav">
+            {navItems.map(({ label, href, icon: Icon, route: itemRoute }) => {
+              const active = itemRoute === activeRoute || (itemRoute === 'queue' && route.details)
+              return (
+                <a key={href} className="dashboard-nav-item" href={href} aria-current={active ? 'page' : undefined}>
+                  <Icon size={14} strokeWidth={1.9} />
+                  <span>{label}</span>
+                </a>
+              )
+            })}
+          </nav>
+          <div className="dashboard-sidebar-bottom">Menu for Security Analyst</div>
+        </aside>
+
+        <main className="dashboard-main">
+          <div className="dashboard-page-toolbar">
+            <span className="dashboard-page-context">{pageTitle}</span>
+            {route.evaluation ? (
+              <span className="dashboard-sample-badge">Sample data</span>
+            ) : route.queue || route.details || route.overrideRefusals || route.dataImport || route.networkZones ? null : (
+              <label className="dashboard-scenario">
+                <span className="sr-only">Preview data</span>
+                <select value={scenario} onChange={(event) => setScenario(event.target.value)}>
+                  <option value="sample">Sample data</option>
+                  <option value="empty">No alerts yet</option>
+                </select>
+              </label>
+            )}
           </div>
-        </div>
-        
-        {/* Navigation links */}
-        <nav className="overview-page-links">
-
-  {/* Overview */}
-  <a
-    className="overview-nav-item"
-    href="/"
-    aria-current={!isEvaluation && !isQueue && !isDetails && !isOverrideRefusals ? 'page' : undefined}
-  >
-    <LayoutDashboard size={18} aria-hidden="true" />
-    Overview
-  </a>
-
-  {/* Alert Queue */}
-  <div className="overview-nav-group">
-    <a
-      className="overview-nav-item"
-      href="/queue"
-      aria-current={isQueue ? 'page' : undefined}
-    >
-      <List size={18} aria-hidden="true" />
-      <span>Alert Queue</span>
-      <span className="sidebar-count">1,284</span>
-    </a>
-
-    <div className="overview-subnav">
-      <a href="/queue">
-        <span>Unreviewed</span>
-        <span>858</span>
-      </a>
-
-      <a href="/queue">
-        <span>Severity 1 – High</span>
-        <span>186</span>
-      </a>
-
-      <a href="/queue">
-        <span>Assigned to me</span>
-        <span>3</span>
-      </a>
-    </div>
-  </div>
-
-  {/* Evaluation */}
-  <a
-    className="overview-nav-item"
-    href="/evaluation"
-    aria-current={isEvaluation ? 'page' : undefined}
-  >
-    <Target size={18} aria-hidden="true" />
-    Evaluation
-  </a>
-
-  {/* Feedback History */}
-  <a className="overview-nav-item" href="/evaluation">
-    <FileText size={18} aria-hidden="true" />
-    Feedback History
-  </a>
-
-  {/* Analytics */}
-  <a className="overview-nav-item" href="/evaluation">
-    <Target size={18} aria-hidden="true" />
-    Analytics
-  </a>
-
-  {/* Alert Details */}
-  <a
-    className="overview-nav-item"
-    href="/details"
-    aria-current={isDetails ? 'page' : undefined}
-  >
-    <FileText size={18} aria-hidden="true" />
-    Alert Details
-  </a>
-
-  {/* Override Refusals */}
-  <a
-    className="overview-nav-item"
-    href="/override-refusals"
-    aria-current={isOverrideRefusals ? 'page' : undefined}
-  >
-    <FileText size={18} aria-hidden="true" />
-    Override Refusals
-  </a>
-
-</nav>
-
-        {/* Sidebar Footer (hidden on certain pages) */}
-        {!isEvaluation && !isQueue && !isOverrideRefusals && (
-          <div className="overview-sidebar-footer">
-            <div className="overview-round">
-              <strong><LockKeyhole size={15} aria-hidden="true" /> {isSample ? 'Round B3 · blind' : 'No round open'}</strong>
-              <div><span>Batch progress</span><b>{isSample ? '74 / 120' : '—'}</b></div>
-              <progress value={isSample ? 74 : 0} max={120} aria-label="Round batch progress" />
-              <div><span>Your reviews</span><b>{isSample ? '46' : '—'}</b></div>
-              <small>{isSample ? 'Other reviewers’ decisions are hidden' : 'Rounds start after the first import'}</small>
-            </div>
-            <p className="overview-model-status"><i data-active={isSample} />{isSample ? 'Model v2 active' : 'Baseline · no active model'}</p>
-            <p className="overview-last-import">{isSample ? 'Last import 27 Nov 2026, 14:02 UTC' : 'No imports yet'}</p>
-          </div>
-        )}
-      </aside>
-
-      {/* Main Workspace */}
-      <div className="overview-workspace">
-        <header className="overview-topbar">
-          {isEvaluation ? (
-            <span className="evaluation-preview-badge">Sample data</span>
-          ) : isQueue ? (
-            <span className="evaluation-preview-badge">Live Queue</span>
-          ) : isDetails ? (
-            <span className="evaluation-preview-badge">Alert Detail</span>
-          ) : (
-            <label className="overview-preview-control">
-              <span>Preview data</span>
-              <select value={scenario} onChange={(event) => setScenario(event.target.value)}>
-                <option value="sample">Sample alerts</option>
-                <option value="empty">No alerts yet</option>
-              </select>
-            </label>
-          )}
-          <div className="topbar-search">
-  <Search size={18} aria-hidden="true" />
-  <input
-    type="text"
-    placeholder="Search alerts..."
-    aria-label="Search alerts"
-  />
-</div>
-<button
-  type="button"
-  className="topbar-notification"
-  aria-label="Notifications"
->
-  <Bell size={20} />
-  <span className="notification-dot"></span>
-</button>
-          <div className="overview-identity">
-            <span className="overview-avatar" aria-hidden="true">{isEvaluation ? 'SL' : 'AA'}</span>
-            <div>
-              <strong>{isEvaluation ? 'Lead S' : 'Analyst A'}</strong>
-              <small>{isEvaluation ? 'Senior Analyst / SOC Lead' : 'Security Analyst'}</small>
-            </div>
-          </div>
-        </header>
-
-        {/* Page Content Render Area */}
-        {isEvaluation ? (
-          <Evaluation batches={evaluationDemoBatches} onExport={downloadEvaluationDemo} />
-        ) : isQueue ? (
-          <AlertQueue />
-          ) : isDetails ? (
+          {route.evaluation ? (
+            <Evaluation batches={evaluationDemoBatches} onExport={downloadEvaluationDemo} />
+          ) : route.queue ? (
+            <AlertQueue />
+          ) : route.details ? (
             <AlertDetails />
-          ) : isOverrideRefusals ? (
+          ) : route.overrideRefusals ? (
             <OverrideRefusals />
+          ) : route.dataImport ? (
+            <DataImport />
+          ) : route.networkZones ? (
+            <NetworkZones />
           ) : (
-          <Overview
-            data={isSample ? overviewSamples[range] : emptyOverview}
-            range={range}
-            onRangeChange={setRange}
-          />
-        )}
+            <Overview data={isSample ? overviewSamples[range] : emptyOverview} range={range} onRangeChange={setRange} />
+          )}
+        </main>
       </div>
     </div>
   )
 }
+
