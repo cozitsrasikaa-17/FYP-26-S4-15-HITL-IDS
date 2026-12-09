@@ -12,6 +12,12 @@ services:
 
   backend:
     build: ./backend
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+    depends_on:
+      - db
 
   caddy:
     image: caddy:2
