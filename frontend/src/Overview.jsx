@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { ListFilter } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import './Overview.css'
@@ -30,7 +31,7 @@ function MetricCard({ label, value, detail, color }) {
   return (
     <div className="overview-metric">
       <dt>{label}{color && <span className="overview-dot" style={{ background: color }} />}</dt>
-      <dd className="overview-metric-value">{number.format(value)}</dd>
+      <dd className="overview-metric-value">{value == null ? '—' : number.format(value)}</dd>
       <dd className="overview-muted">{detail}</dd>
     </div>
   )
@@ -148,6 +149,57 @@ function LatestAlerts({ alerts }) {
         </tbody>
       </table>
     </div>
+  )
+}
+
+export function DatabaseOverview() {
+  const [requestNumber, setRequestNumber] = useState(0)
+  const [result, setResult] = useState({ status: 'loading' })
+
+  useEffect(() => {
+    const controller = new AbortController()
+    async function loadTotal() {
+      try {
+        const response = await fetch('/api/stats/overview', {
+          cache: 'no-store',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+        })
+        if (!response.ok) throw new Error('Overview request failed')
+        const { total_alerts: total } = await response.json()
+        if (!Number.isSafeInteger(total) || total < 0) throw new Error('Invalid alert count')
+        if (!controller.signal.aborted) setResult({ status: 'ready', total })
+      } catch {
+        if (!controller.signal.aborted) setResult({ status: 'error' })
+      }
+    }
+
+    loadTotal()
+    return () => controller.abort()
+  }, [requestNumber])
+
+  const loading = result.status === 'loading'
+  const failed = result.status === 'error'
+  const detail = loading ? 'Loading alert count…' : failed ? 'Unavailable' : 'Across all imports'
+
+  function refresh() {
+    setResult({ status: 'loading' })
+    setRequestNumber((current) => current + 1)
+  }
+
+  return (
+    <main className="overview-page" id="overview">
+      <div className="overview-page-heading">
+        <div>
+          <h1>Overview</h1>
+          <p className="overview-muted">Imported Suricata alerts in the database</p>
+        </div>
+        <div className="overview-range"><button type="button" onClick={refresh} disabled={loading}>Refresh</button></div>
+      </div>
+      <dl className="overview-metrics" data-empty={result.total === 0} aria-live="polite" aria-busy={loading}>
+        <MetricCard label="Total alerts" value={result.total} detail={detail} color={result.total > 0 ? 'var(--ov-blue)' : undefined} />
+      </dl>
+      {failed && <p className="overview-muted" role="alert">The alert count could not be loaded. Select Refresh to try again.</p>}
+    </main>
   )
 }
 

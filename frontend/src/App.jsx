@@ -16,6 +16,7 @@ const analyticsPages = () => import('./AnalyticsWorkspace.jsx')
 const adminConfigPages = () => import('./AdminConfiguration.jsx')
 const adminDataPages = () => import('./AdminData.jsx')
 const Overview = lazy(() => import('./Overview.jsx'))
+const DatabaseOverview = lazyPage(() => import('./Overview.jsx'), 'DatabaseOverview')
 const Login = lazy(() => import('./Login.jsx'))
 const AlertQueue = lazy(() => import('./AlertQueue.jsx'))
 const AlertDetails = lazy(() => import('./AlertDetails.jsx'))
@@ -111,7 +112,7 @@ function DashboardStatus({ round, model, isSample }) {
 
 export default function App() {
   const [range, setRange] = useState('all')
-  const [scenario, setScenario] = useState('sample')
+  const [scenario, setScenario] = useState('database')
   const [previewRole, setPreviewRole] = useState('')
   const { data, commit } = useWorkspaceDemo()
   const { pathname } = useLocation()
@@ -152,13 +153,15 @@ export default function App() {
           <div><strong>HITL IDS</strong><span>Security Operations</span></div>
         </div>
         <DashboardNavigation path={path} />
-        {path !== '/evaluation' && <DashboardStatus round={openRound} model={data.activeModel} isSample={!isOverview || isSample} />}
+        {path !== '/evaluation' && (!isOverview || scenario !== 'database') && <DashboardStatus round={openRound} model={data.activeModel} isSample={!isOverview || isSample} />}
       </aside>
       <div className="overview-workspace">
         <header className="overview-topbar">
           {isOverview ? <label className="overview-preview-control">
-            <span>Preview data</span><select value={scenario} onChange={(event) => setScenario(event.target.value)}>
-              <option value="sample">Sample alerts</option><option value="empty">No alerts yet</option>
+            <span>Overview data</span><select value={scenario} onChange={(event) => setScenario(event.target.value)}>
+              <option value="database">Database alerts</option>
+              <option value="sample">Sample alerts</option>
+              <option value="empty">Empty sample</option>
             </select>
           </label> : <span className="evaluation-preview-badge">Sample data</span>}
           <div className="topbar-search">
@@ -180,7 +183,8 @@ export default function App() {
         </header>
         <Suspense fallback={<p className="workspace-page" role="status">Loading page…</p>}>
           <Routes>
-            <Route path="/" element={<Overview data={isSample ? overviewSamples[range] : emptyOverview} range={range} onRangeChange={setRange} />} />
+            <Route path="/" element={scenario === 'database' ? <DatabaseOverview />
+              : <Overview data={isSample ? overviewSamples[range] : emptyOverview} range={range} onRangeChange={setRange} />} />
             <Route path="/queue" element={<AlertQueue />} />
             <Route path="/details" element={<AlertDetails />} />
             <Route path="/override-refusals" element={<OverrideRefusals />} />
