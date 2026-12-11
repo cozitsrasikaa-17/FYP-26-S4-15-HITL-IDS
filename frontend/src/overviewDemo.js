@@ -7,11 +7,11 @@ const recentAlerts = [
 
 const activityDates = Array.from({ length: 7 }, (_, index) => `2026-11-${22 + index}`)
 const categories = [
-  'Attempted Information Leak',
-  'Attempted Denial of Service',
-  'Attempted Admin Privilege Gain',
-  'Potential Corporate Privacy Violation',
-  'Misc activity',
+  'Attempted Info Leak',
+  'Policy Violation',
+  'Denial of Service',
+  'Misc Activity',
+  'Other',
 ]
 
 function sampleOverview(range, [unreviewed, in_review, reviewed], [high, medium, low], counts, reviews, alerts) {
@@ -28,9 +28,48 @@ function sampleOverview(range, [unreviewed, in_review, reviewed], [high, medium,
 
 const recentReviewCounts = [0, 0, 54, 110, 82, 178, 90]
 export const overviewSamples = {
-  all: sampleOverview('all', [858, 22, 404], [186, 512, 586], [540, 312, 268, 98, 66], recentReviewCounts, recentAlerts),
+  all: sampleOverview('all', [842, 96, 310], [180, 760, 308], [420, 310, 280, 138, 100], recentReviewCounts, recentAlerts),
   week: sampleOverview('week', [456, 20, 244], [104, 280, 336], [295, 176, 149, 60, 40], recentReviewCounts, recentAlerts),
   latest: sampleOverview('latest', [128, 8, 64], [29, 82, 89], [83, 48, 42, 17, 10], [0, 0, 0, 0, 0, 38, 31], recentAlerts.slice(0, 2)),
+}
+
+const demoHours = [
+  ['2017-07-03', [12, 9, 8, 12, 13, 10, 9, 13, 15, 13, 10, 12, 14, 11, 9, 7, 53, 39, 11, 8, 7, 8, 11, 14]],
+  ['2017-07-04', [66, 43, 16, 11, 9, 8, 11, 15, 13, 10, 12, 11, 10, 12, 10, 13, 16, 18, 16, 12, 13, 9, 11, 13]],
+  ['2017-07-07', [12, 10, 9, 13, 11, 10, 14, 17, 24, 91, 42, 14, 23, 82, 47, 20, 15, 14, 10, 11, 13, 10, 9, 21]],
+]
+const hourMs = 60 * 60 * 1000
+const dayStart = (date) => Date.parse(`${date}T00:00:00Z`)
+const [wednesday, thursday] = ['2017-07-05', '2017-07-06'].map(dayStart)
+const alertVolume = [
+  ...demoHours.flatMap(([date, counts]) => counts.map((count, hour) => ({
+    time: dayStart(date) + hour * hourMs,
+    count,
+  }))),
+  { time: wednesday, count: null },
+  { time: thursday, count: null },
+].sort((a, b) => a.time - b.time)
+
+const trends = {
+  unreviewed: [802, 808, 804, 818, 829, 834, 842],
+  'in-review': [99, 98, 104, 102, 100, 99, 96],
+  reviewed: [263, 269, 279, 284, 295, 302, 310],
+}
+
+export const overviewAllDemo = {
+  alertVolume,
+  volumeTicks: demoHours.map(([date]) => dayStart(date)),
+  trends: {
+    total: trends.unreviewed.map((count, index) => count + trends['in-review'][index] + trends.reviewed[index]),
+    ...trends,
+  },
+  topSignatures: [
+    { id: 'nmap', label: 'Nmap -sS', count: 212 },
+    { id: 'ssh', label: 'SSH brute', count: 188 },
+    { id: 'loic', label: 'LOIC flood', count: 140 },
+    { id: 'dns', label: 'DNS .top', count: 96 },
+    { id: 'exec', label: 'Exec dll', count: 71 },
+  ],
 }
 
 export const emptyOverview = {
