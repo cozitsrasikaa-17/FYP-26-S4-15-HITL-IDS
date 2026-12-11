@@ -1,107 +1,149 @@
+import { useState } from 'react';
 import './OverrideRefusals.css';
 
 export default function OverrideRefusals() {
+  const [cases, setCases] = useState([
+    { value: '90', reason: '', message: '', error: '' },
+    {
+      value: '120',
+      reason: 'Active SSH brute force on web host',
+      message: '',
+      error: ''
+    },
+    {
+      value: '90',
+      reason: 'Active SSH brute force on web host',
+      message: '',
+      error: ''
+    },
+    {
+      value: '90',
+      reason: 'Active SSH brute force on web host',
+      message: '',
+      error: ''
+    }
+  ]);
+
+  const updateCase = (index, field, value) => {
+    setCases(previous =>
+      previous.map((item, i) =>
+        i === index ? { ...item, [field]: value, message: '', error: '' } : item
+      )
+    );
+  };
+
+  const handleSave = index => {
+    const item = cases[index];
+    const value = Number(item.value);
+
+    let message = '';
+    let error = '';
+
+    if (item.value.trim() === '' || !Number.isInteger(value) || value < 0 || value > 100) {
+      error = 'Enter a whole number from 0 to 100.';
+      message = 'Save is refused. Nothing was saved. Values below 0 and above 100 are not accepted.';
+    } else if (!item.reason.trim()) {
+      error = 'A reason is required to set an override.';
+      message = 'Save is refused. The override is not applied.';
+    } else if (index === 2) {
+      message = 'Save is refused. Only a Senior Analyst / SOC Lead can set an override.';
+    } else if (index === 3) {
+      message = 'Could not save the override. The queue priority is unchanged and no history record was created. Try again.';
+    } else {
+      message = 'This test case is no longer invalid. The entered value and reason pass validation.';
+    }
+
+    setCases(previous =>
+      previous.map((entry, i) =>
+        i === index ? { ...entry, error, message } : entry
+      )
+    );
+  };
+
+  const resetCase = index => {
+    const defaults = [
+      { value: '90', reason: '' },
+      { value: '120', reason: 'Active SSH brute force on web host' },
+      { value: '90', reason: 'Active SSH brute force on web host' },
+      { value: '90', reason: 'Active SSH brute force on web host' }
+    ];
+
+    setCases(previous =>
+      previous.map((item, i) =>
+        i === index
+          ? { ...defaults[index], message: '', error: '' }
+          : item
+      )
+    );
+  };
+
+  const cardTitles = [
+    'Reason missing',
+    'Value out of range',
+    'Role not permitted',
+    'Saving fails'
+  ];
+
   return (
     <main className="override-refusals-page">
       <div className="override-refusals-heading">
         <h1>Priority override · refusal messages</h1>
         <p>
-          Nothing is saved when a rule is broken; the queue priority stays as it was
+          Test how the system refuses invalid or unauthorised override requests.
+          A refused request must not change the queue priority.
         </p>
       </div>
 
       <div className="override-refusals-grid">
-        {/* Reason missing */}
-        <section className="refusal-card">
-          <h2>Reason missing</h2>
+        {cases.map((item, index) => (
+          <section className="refusal-card" key={index}>
+            <h2>{cardTitles[index]}</h2>
 
-          <label>Priority value (0–100)</label>
-          <input type="number" value="90" readOnly />
+            <label htmlFor={`priority-${index}`}>Priority value (0–100)</label>
+            <input
+              id={`priority-${index}`}
+              type="number"
+              value={item.value}
+              onChange={event =>
+                updateCase(index, 'value', event.target.value)
+              }
+              className={item.error && index === 1 ? 'refusal-invalid-input' : ''}
+            />
 
-          <label>Reason</label>
-          <input
-            type="text"
-            placeholder="Enter a reason..."
-            className="refusal-invalid-input"
-            readOnly
-          />
+            <label htmlFor={`reason-${index}`}>Reason</label>
+            <input
+              id={`reason-${index}`}
+              type="text"
+              value={item.reason}
+              placeholder="Enter a reason..."
+              onChange={event =>
+                updateCase(index, 'reason', event.target.value)
+              }
+              className={item.error && index === 0 ? 'refusal-invalid-input' : ''}
+            />
 
-          <p className="refusal-field-error">
-            <span>!</span> A reason is required to set an override
-          </p>
+            {item.error && (
+              <p className="refusal-field-error" role="alert">
+                <span>!</span> {item.error}
+              </p>
+            )}
 
-          <div className="refusal-message">
-            Save is refused. The override is not applied.
-          </div>
-        </section>
+            <div className="refusal-actions">
+              <button type="button" onClick={() => handleSave(index)}>
+                Save
+              </button>
+              <button type="button" onClick={() => resetCase(index)}>
+                Reset
+              </button>
+            </div>
 
-        {/* Value out of range */}
-        <section className="refusal-card">
-          <h2>Value out of range</h2>
-
-          <label>Priority value (0–100)</label>
-          <input
-            type="number"
-            value="120"
-            readOnly
-            className="refusal-invalid-input"
-          />
-
-          <p className="refusal-field-error">
-            <span>!</span> Enter a whole number from 0 to 100
-          </p>
-
-          <label>Reason</label>
-          <input
-            type="text"
-            value="Active SSH brute force on web host"
-            readOnly
-          />
-
-          <div className="refusal-message">
-            Save is refused. Values below 0 or above 100 are not accepted.
-          </div>
-        </section>
-
-        {/* Role not permitted */}
-        <section className="refusal-card">
-          <h2>Role not permitted</h2>
-
-          <label>Priority value (0–100)</label>
-          <input type="number" value="90" readOnly />
-
-          <label>Reason</label>
-          <input
-            type="text"
-            value="Active SSH brute force on web host"
-            readOnly
-          />
-
-          <div className="refusal-message">
-            Only a Senior Analyst / SOC Lead can set an override. The control is
-            not shown to Security Analysts and the request is refused if sent.
-          </div>
-        </section>
-
-        {/* Saving fails */}
-        <section className="refusal-card">
-          <h2>Saving fails</h2>
-
-          <label>Priority value (0–100)</label>
-          <input type="number" value="90" readOnly />
-
-          <label>Reason</label>
-          <input
-            type="text"
-            value="Active SSH brute force on web host"
-            readOnly
-          />
-
-          <div className="refusal-message refusal-message-bottom">
-            Could not save the override. The queue priority is unchanged and no
-            history record was created. Try again.
-          </div>
-        </section>
+            {item.message && (
+              <div className="refusal-message" role="status">
+                {item.message}
+              </div>
+            )}
+          </section>
+        ))}
       </div>
     </main>
   );
