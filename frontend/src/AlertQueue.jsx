@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Search,
   RefreshCw,
@@ -10,6 +11,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import './AlertQueue.css';
+import { liveQueuePath } from './alertApi.js';
 
 export const initialAlerts = [
   {
@@ -306,6 +308,7 @@ const paginatedChanges = visibleChanges.slice(
       <div className="alert-page-heading">
         <h1>Alert Queue</h1>
         <p>Suricata alerts for review · original IDS severity is kept separate from priority</p>
+        <Link className="workspace-link" to={liveQueuePath()}>Open live queue</Link>
       </div>
       
       {isModelFallback && (

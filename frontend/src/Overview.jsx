@@ -233,10 +233,12 @@ function LatestAlerts({ alerts }) {
   )
 }
 
-export default function Overview({ data, range, onRangeChange, onOpenQueue, demoCharts, previewControl }) {
-  const reviewRows = statuses.map((status) => ({ ...status, count: data.review_status_counts[status.id.replace('-', '_')] ?? 0 }))
+export default function Overview({ data, range, onRangeChange, onOpenQueue, demoCharts, previewControl, live = false }) {
+  const reviewRows = statuses.map((status) => ({ ...status, count: data.review_status_counts?.[status.id.replace('-', '_')] ?? 0 }))
   const severityRows = severities.map((row) => ({ ...row, count: data.severity_counts[row.id] ?? 0 }))
   const total = data.total_alerts
+  const otherSeverity = total - severityRows.reduce((sum, { count }) => sum + count, 0)
+  if (live && otherSeverity > 0) severityRows.push({ id: 'other', label: 'Other or missing', color: 'var(--ov-neutral)', count: otherSeverity })
   const reviewed = reviewRows.find(({ id }) => id === 'reviewed').count
   const rangeCaption = ranges.find(({ id }) => id === range)?.caption
   const queueAction = (filter) => onOpenQueue && ((value) => onOpenQueue({ [filter]: value }))
@@ -255,9 +257,9 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue, demo
         </div>
       </div>
 
-      <dl className="overview-metrics" data-empty={!total}>
+      <dl className="overview-metrics" data-empty={!total} data-live={live}>
         <MetricCard label="Total alerts" value={total} detail={total ? rangeCaption : 'No alerts imported'} color="var(--ov-blue)" trend={demoCharts?.trends.total} />
-        {reviewRows.map(({ id, label, color, count }) => (
+        {!live && reviewRows.map(({ id, label, color, count }) => (
           <MetricCard
             key={id}
             label={label}
@@ -278,7 +280,7 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue, demo
           >
             <AlertVolume series={demoCharts.alertVolume} ticks={demoCharts.volumeTicks} />
           </Panel>}
-          <div className="overview-distributions" data-signatures={Boolean(demoCharts)}>
+          <div className="overview-distributions" data-signatures={Boolean(demoCharts)} data-live={live}>
             <Panel title="By original severity">
               <DistributionDonut rows={severityRows} value={number.format(total)} caption="alerts" onSelect={queueAction('severity')} />
             </Panel>
@@ -288,12 +290,12 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue, demo
             {demoCharts && <Panel title="Top signatures">
               <BarRows rows={demoCharts.topSignatures.map((row) => ({ ...row, color: 'var(--ov-sky)' }))} />
             </Panel>}
-            <Panel title="By review status">
+            {!live && <Panel title="By review status">
               <DistributionDonut rows={reviewRows} value={`${Math.round((reviewed / total) * 100)}%`} caption="reviewed" onSelect={queueAction('reviewStatus')} />
-            </Panel>
+            </Panel>}
           </div>
 
-          <div className="overview-activity-grid">
+          {!live && <div className="overview-activity-grid">
             <Panel title="Review activity" description="Reviews saved per day · last 7 days">
               <ReviewActivity activity={data.reviews_per_day} />
             </Panel>
@@ -303,14 +305,14 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue, demo
             >
               <LatestAlerts alerts={data.latest_unreviewed_severity_1_alerts} />
             </Panel>
-          </div>
+          </div>}
         </>
       ) : (
         <section className="overview-empty">
           <div>
             <span className="overview-empty-icon"><ListFilter size={25} aria-hidden="true" /></span>
             <h2>No alerts yet</h2>
-            <p className="overview-muted">Charts and review activity will appear after the first import.</p>
+            <p className="overview-muted">{live ? 'Alert counts will appear after the first import.' : 'Charts and review activity will appear after the first import.'}</p>
             <p className="overview-muted">A System Admin can add alerts through Data Import → Upload Suricata EVE JSON.</p>
           </div>
         </section>

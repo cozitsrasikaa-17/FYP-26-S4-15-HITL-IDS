@@ -3,6 +3,7 @@ import { ChevronDown, LockKeyhole, Search } from 'lucide-react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Evaluation from './Evaluation.jsx'
 import { MyProfile, Preferences, SystemStates, WorkspaceAccessDenied } from './AccountWorkspace.jsx'
+import { liveImportPath, liveOverviewPath, liveQueuePath, maxAlertSearchLength } from './alertApi.js'
 import { downloadEvaluationDemo, evaluationDemoBatches } from './evaluationDemo.js'
 import { emptyOverview, overviewAllDemo, overviewSamples } from './overviewDemo.js'
 import overviewResponseExample from './overview-proposed.json'
@@ -16,6 +17,7 @@ const feedbackPages = () => import('./FeedbackWorkspace.jsx')
 const analyticsPages = () => import('./AnalyticsWorkspace.jsx')
 const adminConfigPages = () => import('./AdminConfiguration.jsx')
 const adminDataPages = () => import('./AdminData.jsx')
+const liveAlertPages = () => import('./LiveAlertWorkspace.jsx')
 const Overview = lazy(() => import('./Overview.jsx'))
 const Login = lazy(() => import('./Login.jsx'))
 const AlertQueue = lazy(() => import('./AlertQueue.jsx'))
@@ -38,6 +40,10 @@ const NetworkZones = lazyPage(adminDataPages, 'NetworkZones')
 const DataImport = lazyPage(adminDataPages, 'DataImport')
 const AuditLog = lazyPage(adminDataPages, 'AuditLog')
 const ReviewRounds = lazyPage(() => import('./AdminRounds.jsx'), 'ReviewRounds')
+const LiveAlertQueue = lazyPage(liveAlertPages, 'LiveAlertQueue')
+const LiveAlertDetails = lazyPage(liveAlertPages, 'LiveAlertDetails')
+const LiveImport = lazyPage(liveAlertPages, 'LiveImport')
+const LiveOverview = lazyPage(liveAlertPages, 'LiveOverview')
 
 const primaryNav = [
   ['/', 'Overview'], ['/queue', 'Alert Queue'], ['/feedback-history', 'Feedback History'],
@@ -61,27 +67,32 @@ const leadPermission = ['lead']
 const reportPermission = ['lead', 'admin']
 const adminPermission = ['admin']
 
-function NavigationLinks({ items }) {
-  return items.map(([to, label]) => <NavLink key={to} to={to} end={to === '/'} className="overview-nav-item">
+const liveNav = { '/': liveOverviewPath, '/queue': liveQueuePath(), '/admin/imports': liveImportPath }
+
+function NavigationLinks({ items, live }) {
+  return items.map(([to, label]) => <NavLink key={to} to={live ? liveNav[to] ?? to : to} end={to === '/'} className="overview-nav-item">
     {label}
   </NavLink>)
 }
 
-function DashboardNavigation({ path }) {
+function DashboardNavigation({ path, live }) {
   const navigate = useNavigate()
   const selected = allNav.find(([to]) => matchesRoute(path, to))?.[0] ?? '/'
   return <>
     <nav className="overview-page-links workspace-desktop-nav" aria-label="Main navigation">
-      <NavigationLinks items={primaryNav} />
+      <NavigationLinks items={primaryNav} live={live} />
       {navGroups.slice(1).map(([label, items]) => (
         <details className="workspace-nav-group" key={label} open={items.some(([to]) => matchesRoute(path, to)) || undefined}>
           <summary className="overview-nav-item">{label}<ChevronDown size={14} aria-hidden="true" /></summary>
-          <NavigationLinks items={items} />
+          <NavigationLinks items={items} live={live} />
         </details>
       ))}
     </nav>
     <nav className="workspace-mobile-nav" aria-label="Page navigation">
-      <select aria-label="Go to page" value={selected} onChange={(event) => navigate(event.target.value)}>
+      <select aria-label="Go to page" value={selected} onChange={(event) => {
+        const to = event.target.value
+        navigate(live ? liveNav[to] ?? to : to)
+      }}>
         {navGroups.map(([label, group]) => (
           <optgroup label={label} key={label}>{group.map(([to, name]) => <option value={to} key={to}>{name}</option>)}</optgroup>
         ))}
@@ -108,27 +119,39 @@ export default function App() {
   const [scenario, setScenario] = useState('sample')
   const [previewRole, setPreviewRole] = useState('')
   const { data, commit } = useWorkspaceDemo()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
   const path = pathname.replace(/\/$/, '') || '/'
-  const isSample = scenario === 'sample'
+  const liveSource = new URLSearchParams(search).get('source') === 'live'
+  const isLive = liveSource || path.startsWith('/details/')
+  const isSample = !liveSource && scenario === 'sample'
   const isOverview = path === '/'
   const automaticRole = path.startsWith('/admin/') ? 'admin' :
-    ['/feedback-history', '/status-history', '/profile', '/preferences', '/system-states', '/queue', '/details', '/override-refusals', '/'].includes(path) ? 'analyst' : 'lead'
+    (path.startsWith('/details/') || ['/feedback-history', '/status-history', '/profile', '/preferences', '/system-states', '/queue', '/details', '/override-refusals', '/'].includes(path)) ? 'analyst' : 'lead'
   const role = previewRole || automaticRole
   const actor = { ...roles[role], role }
   const isLogin = path === '/login'
   const title = isLogin ? 'Login' : allNav.find(([to]) => matchesRoute(path, to))?.[1] ?? 'Overview'
   const isResponseExample = scenario === 'response'
-  const overview = <Overview
+  const previewControl = <select className="overview-preview-control" aria-label="Preview data" value={liveSource ? 'live' : scenario} onChange={(event) => {
+    const next = event.target.value
+    if (next === 'live') navigate(liveOverviewPath)
+    else {
+      setScenario(next)
+      if (liveSource) navigate('/')
+    }
+  }}>
+    <option value="sample">Sample data</option>
+    <option value="live">Live database</option>
+    <option value="response">API response example</option>
+    <option value="empty">No alerts yet</option>
+  </select>
+  const overview = liveSource ? <LiveOverview previewControl={previewControl} /> : <Overview
     data={isSample ? overviewSamples[range] : isResponseExample ? overviewResponseExample : emptyOverview}
     range={isResponseExample ? overviewResponseExample.range : range}
     onRangeChange={isResponseExample ? undefined : setRange}
     demoCharts={isSample && range === 'all' ? overviewAllDemo : undefined}
-    previewControl={<select className="overview-preview-control" aria-label="Preview data" value={scenario} onChange={(event) => setScenario(event.target.value)}>
-      <option value="sample">Sample data</option>
-      <option value="response">API response example</option>
-      <option value="empty">No alerts yet</option>
-    </select>}
+    previewControl={previewControl}
   />
   const props = { data, commit, actor }
   const openRound = data.rounds.find(({ status }) => status === 'Open')
@@ -153,15 +176,19 @@ export default function App() {
   return (
     <div className="overview-preview">
       <header className="overview-topbar">
-        <NavLink className="overview-brand" to="/" end>
+        <NavLink className="overview-brand" to={isLive ? liveOverviewPath : '/'} end>
           <span className="triagekite-mark" aria-hidden="true" />
           <strong>TriageKite</strong>
         </NavLink>
-        <div className="topbar-search">
-          <Search size={15} aria-hidden="true" />
-          <input type="search" placeholder="Search alerts, IPs, signatures" aria-label="Search alerts, IPs, signatures" disabled />
-        </div>
-        {(!isOverview || isSample) && data.activeModel && <span className="overview-model-status">Model {data.activeModel} active</span>}
+        <form className="topbar-search" role="search" aria-label="Search imported alerts" onSubmit={(event) => {
+          event.preventDefault()
+          const q = new FormData(event.currentTarget).get('q').trim()
+          navigate(liveQueuePath(q))
+        }}>
+          <button type="submit" aria-label="Search imported alerts"><Search size={15} aria-hidden="true" /></button>
+          <input name="q" type="search" maxLength={maxAlertSearchLength} placeholder="Search alerts, IPs, signatures" aria-label="Search alerts, IPs, signatures" />
+        </form>
+        {!isLive && (!isOverview || isSample) && data.activeModel && <span className="overview-model-status">Model {data.activeModel} active</span>}
         <div className="workspace-role-control">
           <span className="overview-identity">{actor.label} · {actor.name}</span>
           <select aria-label="Preview role" value={previewRole} onChange={(event) => setPreviewRole(event.target.value)}>
@@ -170,15 +197,16 @@ export default function App() {
         </div>
       </header>
       <aside className="overview-sidebar" aria-label="Dashboard navigation">
-        <DashboardNavigation path={path} />
-        {path !== '/evaluation' && <DashboardStatus round={openRound} isSample={!isOverview || isSample} />}
+        <DashboardNavigation path={path} live={isLive} />
+        {!isLive && path !== '/evaluation' && <DashboardStatus round={openRound} isSample={!isOverview || isSample} />}
       </aside>
       <div className="overview-workspace">
         <Suspense fallback={<p className="workspace-page" role="status">Loading page…</p>}>
           <Routes>
             <Route path="/" element={overview} />
-            <Route path="/queue" element={<AlertQueue />} />
+            <Route path="/queue" element={liveSource ? <LiveAlertQueue /> : <AlertQueue />} />
             <Route path="/details" element={<AlertDetails />} />
+            <Route path="/details/:alertId" element={<LiveAlertDetails />} />
             <Route path="/override-refusals" element={<OverrideRefusals />} />
             <Route path="/evaluation" element={page(Evaluation, leadPermission, { batches: evaluationDemoBatches, onExport: downloadEvaluationDemo })} />
             <Route path="/feedback-history" element={page(FeedbackHistory)} />
@@ -195,8 +223,8 @@ export default function App() {
             <Route path="/admin/models" element={page(ModelVersions, adminPermission)} />
             <Route path="/admin/models/candidate" element={page(CandidateActivation, adminPermission)} />
             <Route path="/admin/network-zones" element={page(NetworkZones, adminPermission)} />
-            <Route path="/admin/imports" element={page(DataImport, adminPermission, { key: 'import' })} />
-            <Route path="/admin/imports/upload" element={page(DataImport, adminPermission, { uploadByDefault: true, key: 'upload' })} />
+            <Route path="/admin/imports" element={page(liveSource ? LiveImport : DataImport, adminPermission, { key: 'import' })} />
+            <Route path="/admin/imports/upload" element={page(liveSource ? LiveImport : DataImport, adminPermission, { uploadByDefault: true, key: 'upload' })} />
             <Route path="/admin/audit-log" element={page(AuditLog, adminPermission)} />
             <Route path="/admin/rounds" element={page(ReviewRounds, adminPermission)} />
             <Route path="/preferences" element={page(Preferences)} />

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Download, Plus, Upload } from 'lucide-react'
+import { liveImportPath } from './alertApi.js'
 import { Badge, Button, DataTable, Facts, Field, Modal, Notice, Panel, SelectField, Stats, WorkspacePage } from './WorkspaceUI.jsx'
 import { downloadCsv } from './fileDownload.js'
 import { displayDate, isInDateRange, statusHistory, timestamp } from './workspaceDemo.js'
@@ -173,7 +174,7 @@ export function DataImport({ data, actor, commit, uploadByDefault = false }) {
   const [selected, setSelected] = useState(undefined)
   const active = data.imports.find(({ id }) => id === selected) ?? data.imports[0]
   return <WorkspacePage title="Data Import" description="Inspect import provenance, rejected events and duplicates."
-    actions={<Button kind="primary" onClick={() => setUpload(true)}><Upload size={16} /> Upload Suricata EVE JSON</Button>}>
+    actions={<><Link className="workspace-link-button" to={liveImportPath}>Import into live database</Link><Button kind="primary" onClick={() => setUpload(true)}><Upload size={16} /> Upload Suricata EVE JSON</Button></>}>
     <Panel title="Approved alert source" description="Security Onion import node · EVE files from offline PCAP analysis" />
     {active && <Panel title={active.id === data.imports[0].id ? 'Last import summary' : 'Import summary'}
       description={`Import #${active.id} · ${displayDate(active.time, data.preferences.timezone)} · ${active.result}`}>

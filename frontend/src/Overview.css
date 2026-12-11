@@ -184,6 +184,9 @@
 }
 
 .overview-topbar .topbar-search input::placeholder { color: #dce4ed; }
+.overview-topbar .topbar-search input { color: #fff; }
+.topbar-search button { display: grid; flex: none; place-items: center; width: 23px; height: 23px; border-radius: 3px; cursor: pointer; }
+.topbar-search button:hover { background: #4b5d6d; }
 .overview-topbar .workspace-role-control { gap: 10px; }
 .overview-topbar .workspace-role-control select {
   padding: 5px 7px;
@@ -276,6 +279,8 @@
 .overview-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .overview-distributions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .overview-distributions[data-signatures="true"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.overview-metrics[data-live="true"] { grid-template-columns: minmax(0, 280px); }
+.overview-distributions[data-live="true"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .overview-activity-grid { grid-template-columns: .95fr 1.1fr; }
 
 .overview-metric, .overview-panel, .overview-empty {
@@ -459,6 +464,8 @@
 }
 
 @media (max-width: 790px) {
+  .overview-topbar { flex-wrap: wrap; gap: 6px 12px; }
+  .overview-topbar .topbar-search { order: 1; width: 100%; margin-inline-start: 0; }
   .overview-preview { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
   .overview-sidebar { padding: 7px 14px; border-right: 0; border-bottom: 1px solid var(--ov-border); }
   .overview-sidebar .workspace-mobile-nav select { border-color: var(--ov-border); background: var(--ov-white); color: var(--ov-ink); }
@@ -471,7 +478,7 @@
 @media (max-width: 540px) {
   .overview-identity { display: none; }
   .overview-sparkline { bottom: 23px; height: 34px; }
-  .overview-distributions { grid-template-columns: 1fr; }
+  .overview-distributions, .overview-distributions[data-live="true"] { grid-template-columns: minmax(0, 1fr); }
   .overview-panel-heading { align-items: flex-start; }
   .overview-panel-heading:has(.overview-volume-legend) { flex-direction: column; gap: 5px; }
   .overview-empty { padding: 10px; }
