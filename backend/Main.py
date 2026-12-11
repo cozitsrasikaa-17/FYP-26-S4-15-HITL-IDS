@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+from collections import Counter
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -57,6 +58,7 @@ def health():
 def database_health():
     with connect_db() as db:
         db.execute("SELECT 1").fetchone()
+
     return {"database": "ok"}
 
 
@@ -110,7 +112,10 @@ def import_alerts(file: UploadFile = File(...)):
                 or not signature.strip()
                 or (
                     severity is not None
-                    and (type(severity) is not int or not 0 <= severity <= 2_147_483_647)
+                    and (
+                        type(severity) is not int
+                        or not 0 <= severity <= 2_147_483_647
+                    )
                 )
                 or (timestamp is not None and not isinstance(timestamp, str))
                 or "\x00" in line
@@ -196,9 +201,31 @@ def get_alert(alert_id: int):
 
 @app.get("/api/stats/overview")
 def overview_stats():
-    with connect_db() as db:
-        row = db.execute(
-            "SELECT COUNT(*) AS total_alerts FROM smoke_alerts"
-        ).fetchone()
+    severity_counts = Counter({"1": 0, "2": 0, "3": 0})
+    category_counts = Counter()
+    total_alerts = 0
 
-    return {"total_alerts": row["total_alerts"]}
+    with connect_db() as db:
+        with db.cursor(name="overview_alerts") as cursor:
+            cursor.execute("SELECT original_severity, raw_eve FROM smoke_alerts")
+
+            for row in cursor:
+                total_alerts += 1
+
+                severity = row["original_severity"]
+                severity_key = str(severity) if severity is not None else "unknown"
+                severity_counts[severity_key] += 1
+
+                event = json.loads(row["raw_eve"])
+                category = event["alert"].get("category")
+                category = category.strip() if isinstance(category, str) else ""
+                category_counts[category or "Uncategorised"] += 1
+
+    return {
+        "total_alerts": total_alerts,
+        "severity_counts": dict(severity_counts),
+        "category_counts": [
+            {"category": name, "count": count}
+            for name, count in sorted(category_counts.items())
+        ],
+    }
