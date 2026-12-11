@@ -1,48 +1,43 @@
 const recentAlerts = [
-  { id: 'A-10472', time: '09:47:12', signature: 'Potential SSH scan', source: '192.0.2.18', destination: '198.51.100.10' },
-  { id: 'A-10471', time: '09:46:58', signature: 'Potential SSH scan', source: '192.0.2.18', destination: '198.51.100.10' },
-  { id: 'A-10463', time: '09:31:40', signature: 'Possible HTTP flood', source: '192.0.2.45', destination: '198.51.100.12' },
-  { id: 'A-10459', time: '09:20:05', signature: 'Suspicious scan activity', source: '192.0.2.70', destination: '198.51.100.11' },
+  { id: 'A-10472', event_timestamp: '2026-11-28T09:47:12Z', signature: 'Potential SSH scan', src_ip: '192.0.2.18', dest_ip: '198.51.100.10' },
+  { id: 'A-10471', event_timestamp: '2026-11-28T09:46:58Z', signature: 'Potential SSH scan', src_ip: '192.0.2.18', dest_ip: '198.51.100.10' },
+  { id: 'A-10463', event_timestamp: '2026-11-28T09:31:40Z', signature: 'Possible HTTP flood', src_ip: '192.0.2.45', dest_ip: '198.51.100.12' },
+  { id: 'A-10459', event_timestamp: '2026-11-28T09:20:05Z', signature: 'Suspicious scan activity', src_ip: '192.0.2.70', dest_ip: '198.51.100.11' },
 ]
 
-const reviewActivity = [
-  { day: '22 Nov', reviews: 0 },
-  { day: '23 Nov', reviews: 0 },
-  { day: '24 Nov', reviews: 54 },
-  { day: '25 Nov', reviews: 110 },
-  { day: '26 Nov', reviews: 82 },
-  { day: '27 Nov', reviews: 178 },
-  { day: '28 Nov', reviews: 90 },
+const activityDates = Array.from({ length: 7 }, (_, index) => `2026-11-${22 + index}`)
+const categories = [
+  'Attempted Information Leak',
+  'Attempted Denial of Service',
+  'Attempted Admin Privilege Gain',
+  'Potential Corporate Privacy Violation',
+  'Misc activity',
 ]
 
+function sampleOverview(range, [unreviewed, in_review, reviewed], [high, medium, low], counts, reviews, alerts) {
+  return {
+    range,
+    total_alerts: unreviewed + in_review + reviewed,
+    review_status_counts: { unreviewed, in_review, reviewed },
+    severity_counts: { 1: high, 2: medium, 3: low },
+    category_counts: categories.map((category, index) => ({ category, count: counts[index] })),
+    reviews_per_day: reviews.map((count, index) => ({ date: activityDates[index], count })),
+    latest_unreviewed_severity_1_alerts: alerts,
+  }
+}
+
+const recentReviewCounts = [0, 0, 54, 110, 82, 178, 90]
 export const overviewSamples = {
-  all: {
-    reviewStatusCounts: [858, 22, 404],
-    severityCounts: [186, 512, 586],
-    categoryCounts: [540, 312, 268, 98, 66],
-    reviewActivity,
-    recentAlerts,
-  },
-  week: {
-    reviewStatusCounts: [456, 20, 244],
-    severityCounts: [104, 280, 336],
-    categoryCounts: [295, 176, 149, 60, 40],
-    reviewActivity,
-    recentAlerts,
-  },
-  latest: {
-    reviewStatusCounts: [128, 8, 64],
-    severityCounts: [29, 82, 89],
-    categoryCounts: [83, 48, 42, 17, 10],
-    reviewActivity: reviewActivity.map(({ day }, index) => ({ day, reviews: [0, 0, 0, 0, 0, 38, 31][index] })),
-    recentAlerts: recentAlerts.slice(0, 2),
-  },
+  all: sampleOverview('all', [858, 22, 404], [186, 512, 586], [540, 312, 268, 98, 66], recentReviewCounts, recentAlerts),
+  week: sampleOverview('week', [456, 20, 244], [104, 280, 336], [295, 176, 149, 60, 40], recentReviewCounts, recentAlerts),
+  latest: sampleOverview('latest', [128, 8, 64], [29, 82, 89], [83, 48, 42, 17, 10], [0, 0, 0, 0, 0, 38, 31], recentAlerts.slice(0, 2)),
 }
 
 export const emptyOverview = {
-  reviewStatusCounts: [0, 0, 0],
-  severityCounts: [0, 0, 0],
-  categoryCounts: [0, 0, 0, 0, 0],
-  reviewActivity: [],
-  recentAlerts: [],
+  total_alerts: 0,
+  review_status_counts: { unreviewed: 0, in_review: 0, reviewed: 0 },
+  severity_counts: { 1: 0, 2: 0, 3: 0 },
+  category_counts: [],
+  reviews_per_day: [],
+  latest_unreviewed_severity_1_alerts: [],
 }

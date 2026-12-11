@@ -3,6 +3,10 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import './Overview.css'
 
 const number = new Intl.NumberFormat('en')
+const reviewDay = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const alertTime = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC',
+})
 const ranges = [
   { id: 'latest', label: 'Last import', caption: 'From the last import' },
   { id: 'week', label: 'Last 7 days', caption: 'Imported in the last 7 days' },
@@ -18,14 +22,6 @@ const severities = [
   { id: 2, label: '2 – Medium', color: 'var(--ov-amber)' },
   { id: 3, label: '3 – Low', color: 'var(--ov-sky)' },
 ]
-const categories = [
-  'Attempted Information Leak',
-  'Attempted Denial of Service',
-  'Attempted Admin Privilege Gain',
-  'Potential Corporate Privacy Violation',
-  'Misc activity',
-]
-
 function MetricCard({ label, value, detail, color }) {
   return (
     <div className="overview-metric">
@@ -115,19 +111,27 @@ function ReviewStatus({ rows, total, onSelect }) {
 }
 
 function ReviewActivity({ activity }) {
+  if (!activity.length) return <p className="overview-muted overview-table-message">No reviews saved in this range.</p>
+
   return (
     <div className="overview-activity-chart">
       <ResponsiveContainer width="100%" height={193} minWidth={0}>
         <BarChart data={activity} margin={{ top: 8, right: 4, left: -12, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke="#e4ebf3" strokeDasharray="3 3" />
-          <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={11} tickMargin={9} />
+          <XAxis dataKey="date" tickFormatter={(date) => reviewDay.format(new Date(date))} tickLine={false} axisLine={false} fontSize={11} tickMargin={9} />
           <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} width={43} />
-          <Tooltip cursor={{ fill: '#edf3fa' }} />
-          <Bar dataKey="reviews" name="Reviews saved" fill="#1461df" radius={[5, 5, 0, 0]} maxBarSize={36} isAnimationActive={false} />
+          <Tooltip cursor={{ fill: '#edf3fa' }} labelFormatter={(date) => reviewDay.format(new Date(date))} />
+          <Bar dataKey="count" name="Reviews saved" fill="#1461df" radius={[5, 5, 0, 0]} maxBarSize={36} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </div>
   )
+}
+
+function addressWithPort(ip, port) {
+  if (!ip) return '—'
+  if (port == null) return ip
+  return `${ip.includes(':') ? `[${ip}]` : ip}:${port}`
 }
 
 function LatestAlerts({ alerts }) {
@@ -139,9 +143,11 @@ function LatestAlerts({ alerts }) {
       <table className="overview-table">
         <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Signature</th><th scope="col">Source → destination</th><th scope="col">Status</th></tr></thead>
         <tbody>
-          {alerts.map(({ id, time, signature, source, destination }) => (
+          {alerts.map(({ id, event_timestamp, signature, src_ip, src_port, dest_ip, dest_port }) => (
             <tr key={id}>
-              <td>{time}</td><td>{signature}</td><td>{source} → {destination}</td>
+              <td>{event_timestamp ? alertTime.format(new Date(event_timestamp)) : '—'}</td>
+              <td>{signature}</td>
+              <td>{addressWithPort(src_ip, src_port)} → {addressWithPort(dest_ip, dest_port)}</td>
               <td><span className="overview-status-tag">Unreviewed</span></td>
             </tr>
           ))}
@@ -152,8 +158,8 @@ function LatestAlerts({ alerts }) {
 }
 
 export default function Overview({ data, range, onRangeChange, onOpenQueue }) {
-  const reviewRows = statuses.map((status, index) => ({ ...status, count: data.reviewStatusCounts[index] }))
-  const total = reviewRows.reduce((sum, { count }) => sum + count, 0)
+  const reviewRows = statuses.map((status) => ({ ...status, count: data.review_status_counts[status.id.replace('-', '_')] ?? 0 }))
+  const total = data.total_alerts
   const rangeCaption = ranges.find(({ id }) => id === range)?.caption
   const queueAction = (filter) => onOpenQueue && ((value) => onOpenQueue({ [filter]: value }))
 
@@ -164,11 +170,11 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue }) {
           <h1>Overview</h1>
           <p className="overview-muted">Summary of imported Suricata alerts and review progress</p>
         </div>
-        <div className="overview-range" role="group" aria-label="Import range">
+        {onRangeChange && <div className="overview-range" role="group" aria-label="Import range">
           {ranges.map(({ id, label }) => (
             <button key={id} type="button" aria-pressed={range === id} onClick={() => onRangeChange(id)}>{label}</button>
           ))}
-        </div>
+        </div>}
       </div>
 
       <dl className="overview-metrics" data-empty={!total}>
@@ -188,11 +194,11 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue }) {
         <>
           <div className="overview-distributions">
             <Panel title="Original Suricata severity" description={onOpenQueue ? 'Select a bar to open the filtered queue' : 'Severity from the imported IDS records'}>
-              <BarRows rows={severities.map((row, index) => ({ ...row, count: data.severityCounts[index] }))} onSelect={queueAction('severity')} />
+              <BarRows rows={severities.map((row) => ({ ...row, count: data.severity_counts[row.id] ?? 0 }))} onSelect={queueAction('severity')} />
               <p className="overview-muted overview-panel-note">Priority is shown separately from original severity.</p>
             </Panel>
             <Panel title="Alerts by category" description="Suricata alert category">
-              <BarRows rows={categories.map((label, index) => ({ id: label, label, count: data.categoryCounts[index], color: index < 3 ? 'var(--ov-blue)' : 'var(--ov-sky)' }))} onSelect={queueAction('category')} />
+              <BarRows rows={data.category_counts.map(({ category, count }, index) => ({ id: category, label: category, count, color: index < 3 ? 'var(--ov-blue)' : 'var(--ov-sky)' }))} onSelect={queueAction('category')} />
             </Panel>
             <Panel title="Review status" description="Separate from classification">
               <ReviewStatus rows={reviewRows} total={total} onSelect={queueAction('reviewStatus')} />
@@ -201,13 +207,13 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue }) {
 
           <div className="overview-activity-grid">
             <Panel title="Review activity" description="Reviews saved per day · last 7 days">
-              <ReviewActivity activity={data.reviewActivity} />
+              <ReviewActivity activity={data.reviews_per_day} />
             </Panel>
             <Panel
               title="Latest unreviewed severity-1 alerts"
               action={onOpenQueue && <button className="overview-queue-link" type="button" onClick={() => onOpenQueue({ severity: 1, reviewStatus: 'unreviewed' })}>View in queue</button>}
             >
-              <LatestAlerts alerts={data.recentAlerts} />
+              <LatestAlerts alerts={data.latest_unreviewed_severity_1_alerts} />
             </Panel>
           </div>
         </>

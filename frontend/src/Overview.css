@@ -40,19 +40,39 @@
 
 .overview-brand {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
+  width: fit-content;
   padding-inline: 8px;
+  color: inherit;
+  text-decoration: none;
 }
 
 .overview-brand strong {
   display: block;
   font-size: 20px;
   line-height: 1.2;
-  letter-spacing: .035em;
+  letter-spacing: -.02em;
 }
 
-.overview-brand span, .overview-last-import {
+.overview-kite {
+  position: relative;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 28px;
+}
+
+.overview-kite::before, .overview-kite::after {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  content: '';
+}
+
+.overview-kite::before { clip-path: polygon(31% 16%, 74% 0, 100% 39%, 43% 74%); }
+.overview-kite::after { clip-path: polygon(46% 67%, 51% 70%, 27% 90%, 2% 100%, 0 96%, 25% 85%); }
+
+.overview-last-import {
   display: block;
   margin-top: 6px;
   color: #acbdd4;

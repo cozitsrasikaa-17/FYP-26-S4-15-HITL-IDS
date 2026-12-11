@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Activity, BarChart3, Bell, ChevronDown, ClipboardCheck, Clock, FileText, GitCompare, History, Layers, LayoutDashboard, List, LockKeyhole, Network, Search, Settings, Shield, ShieldCheck, SlidersHorizontal, Target, Upload, User, Users } from 'lucide-react'
+import { Activity, BarChart3, Bell, ChevronDown, ClipboardCheck, Clock, FileText, GitCompare, History, Layers, LayoutDashboard, List, LockKeyhole, Network, Search, Settings, Shield, SlidersHorizontal, Target, Upload, User, Users } from 'lucide-react'
 import { NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Evaluation from './Evaluation.jsx'
 import { MyProfile, Preferences, SystemStates, WorkspaceAccessDenied } from './AccountWorkspace.jsx'
 import { downloadEvaluationDemo, evaluationDemoBatches } from './evaluationDemo.js'
 import { emptyOverview, overviewSamples } from './overviewDemo.js'
+import overviewResponseExample from './overview-proposed.json'
 import { roles, useWorkspaceDemo } from './workspaceDemo.js'
 import './App.css'
 import './Overview.css'
@@ -123,12 +124,18 @@ export default function App() {
   const role = previewRole || automaticRole
   const actor = { ...roles[role], role }
   const isLogin = path === '/login'
-  const title = isLogin ? 'Login' : allNav.find(([to]) => matchesRoute(path, to))?.[1] ?? 'HITL IDS'
+  const title = isLogin ? 'Login' : allNav.find(([to]) => matchesRoute(path, to))?.[1] ?? 'Overview'
+  const isResponseExample = scenario === 'response'
+  const overview = <Overview
+    data={isSample ? overviewSamples[range] : isResponseExample ? overviewResponseExample : emptyOverview}
+    range={isResponseExample ? overviewResponseExample.range : range}
+    onRangeChange={isResponseExample ? undefined : setRange}
+  />
   const props = { data, commit, actor }
   const openRound = data.rounds.find(({ status }) => status === 'Open')
 
   useEffect(() => {
-    document.title = `${title} | HITL IDS`
+    document.title = `${title} | TriageKite`
   }, [title])
 
   useEffect(() => {
@@ -147,10 +154,10 @@ export default function App() {
   return (
     <div className="overview-preview">
       <aside className="overview-sidebar" aria-label="Dashboard navigation">
-        <div className="overview-brand">
-          <ShieldCheck size={24} aria-hidden="true" />
-          <div><strong>HITL IDS</strong><span>Security Operations</span></div>
-        </div>
+        <NavLink className="overview-brand" to="/" end>
+          <span className="overview-kite" aria-hidden="true" />
+          <strong>TriageKite</strong>
+        </NavLink>
         <DashboardNavigation path={path} />
         {path !== '/evaluation' && <DashboardStatus round={openRound} model={data.activeModel} isSample={!isOverview || isSample} />}
       </aside>
@@ -158,7 +165,9 @@ export default function App() {
         <header className="overview-topbar">
           {isOverview ? <label className="overview-preview-control">
             <span>Preview data</span><select value={scenario} onChange={(event) => setScenario(event.target.value)}>
-              <option value="sample">Sample alerts</option><option value="empty">No alerts yet</option>
+              <option value="sample">Sample alerts</option>
+              <option value="response">API response example</option>
+              <option value="empty">No alerts yet</option>
             </select>
           </label> : <span className="evaluation-preview-badge">Sample data</span>}
           <div className="topbar-search">
@@ -180,7 +189,7 @@ export default function App() {
         </header>
         <Suspense fallback={<p className="workspace-page" role="status">Loading page…</p>}>
           <Routes>
-            <Route path="/" element={<Overview data={isSample ? overviewSamples[range] : emptyOverview} range={range} onRangeChange={setRange} />} />
+            <Route path="/" element={overview} />
             <Route path="/queue" element={<AlertQueue />} />
             <Route path="/details" element={<AlertDetails />} />
             <Route path="/override-refusals" element={<OverrideRefusals />} />
@@ -206,7 +215,7 @@ export default function App() {
             <Route path="/preferences" element={page(Preferences)} />
             <Route path="/profile" element={page(MyProfile)} />
             <Route path="/system-states" element={page(SystemStates)} />
-            <Route path="*" element={<Overview data={isSample ? overviewSamples[range] : emptyOverview} range={range} onRangeChange={setRange} />} />
+            <Route path="*" element={overview} />
           </Routes>
         </Suspense>
       </div>
