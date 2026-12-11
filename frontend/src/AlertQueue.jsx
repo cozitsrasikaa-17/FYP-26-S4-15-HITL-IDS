@@ -193,17 +193,6 @@ if (
         return alert;
       }
 
-      // Preserve the A-10472 status display.
-      if (selectedHour === null && alert.id === 'A-10472') {
-        return {
-          ...alert,
-          ...(isRefreshed || assignment === 'Assigned to me'
-            ? refreshUpdates[alert.id]
-            : {}),
-          status: 'Unreviewed'
-        };
-      }
-
       // Wireframe 15:
       // When "Assigned to me" is selected, show the updated target scores
       // even before the general Refresh button has been pressed.
@@ -272,6 +261,16 @@ if (
 
         return scoreB - scoreA;
       });
+    } else if (sortBy === 'Review status') {
+      const statusOrder = {
+        'Unreviewed': 1,
+        'In Review': 2,
+        'Reviewed': 3
+      };
+    
+      result.sort((a, b) =>
+        statusOrder[a.status] - statusOrder[b.status]
+      );
     } else if (sortBy === 'Newest first') {
       // newest event first (date is "dd Mon", so compare the day number, then the time)
       const stamp = alert => Number(alert.date.slice(0, 2)) * 10000 + Number(alert.time.replace(':', ''));
@@ -428,7 +427,19 @@ if (
     orderNote = `${filteredAlerts.length} matching alerts · filters are kept when the order changes`;
   }
 
-  const totalPages = selectedHour !== null ? 4 : filtersActive ? 1 : 50;
+  // Pagination: calculate pages from the actual displayed rows.
+const rowsPerPage = 25;
+const totalPages = Math.max(
+  1,
+  Math.ceil(displayAlerts.length / rowsPerPage)
+);
+
+const currentPage = Math.min(page, totalPages);
+
+const paginatedAlerts = displayAlerts.slice(
+  (currentPage - 1) * rowsPerPage,
+  currentPage * rowsPerPage
+);
   const maxChange = Math.max(...changedAlerts.map(item => Math.abs(item.change)));
 
   return (
@@ -594,7 +605,7 @@ if (
       <div className="queue-order-row">
         <span className="queue-order-label">Order by</span>
         <div className="sort-control">
-          {['Adaptive priority', 'Newest first', 'Original severity'].map(option => (
+        {['Adaptive priority', 'Newest first', 'Original severity', 'Review status'].map(option => (
             <button
               key={option}
               className={sortBy === option ? 'selected' : ''}
@@ -677,7 +688,7 @@ if (
                 </thead>
                 
 <tbody>
-  {displayAlerts.map((item, index) => {
+{paginatedAlerts.map((item, index) => {
     // WF21 – Group header row
     if (item.type === 'group') {
       const isExpanded = expandedGroups.includes(item.group.id);
@@ -787,17 +798,43 @@ if (
             </div>
 
             <div className="table-footer">
-              <div className="pagination">
-                <span>Page {page} of {totalPages}</span>
-                <button disabled={page === 1} onClick={() => setPage(page - 1)}>‹ Prev</button>
-                <button className={page === 1 ? 'current-page' : ''} onClick={() => setPage(1)}>1</button>
-                {totalPages > 1 && <button className={page === 2 ? 'current-page' : ''} onClick={() => setPage(2)}>2</button>}
-                {totalPages > 2 && <button className={page === 3 ? 'current-page' : ''} onClick={() => setPage(3)}>3</button>}
-                {totalPages > 4 && <span>…</span>}
-                {totalPages > 3 && <button className={page === totalPages ? 'current-page' : ''} onClick={() => setPage(totalPages)}>{totalPages}</button>}
-                <button disabled={page === totalPages} onClick={() => setPage(page + 1)}>Next ›</button>
-                <span>Rows per page: 25</span>
-              </div>
+            <div className="pagination">
+  <span>Page {currentPage} of {totalPages}</span>
+
+  <button
+    disabled={currentPage === 1}
+    onClick={() => setPage(currentPage - 1)}
+  >
+    ‹ Prev
+  </button>
+
+  {Array.from({ length: totalPages }, (_, index) => index + 1)
+    .filter(number =>
+      number === 1 ||
+      number === totalPages ||
+      Math.abs(number - currentPage) <= 1
+    )
+    .map((number, index, pages) => (
+      <span key={number} className="pagination-page">
+        {index > 0 && number - pages[index - 1] > 1 && <span>…</span>}
+        <button
+          className={currentPage === number ? 'current-page' : ''}
+          onClick={() => setPage(number)}
+        >
+          {number}
+        </button>
+      </span>
+    ))}
+
+  <button
+    disabled={currentPage === totalPages}
+    onClick={() => setPage(currentPage + 1)}
+  >
+    Next ›
+  </button>
+
+  <span>Rows per page: {rowsPerPage}</span>
+</div>
             </div>
           </>
         )}
@@ -880,4 +917,3 @@ if (
     </main>
   );
 }
-
