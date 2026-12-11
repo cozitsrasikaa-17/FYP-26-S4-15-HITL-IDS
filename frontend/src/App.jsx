@@ -7,7 +7,6 @@ import {
   List,
   LogOut,
   Network,
-  ShieldCheck,
   Target,
 } from 'lucide-react'
 import Evaluation from './Evaluation.jsx'
@@ -65,10 +64,28 @@ export default function App() {
   return (
     <div className="dashboard-shell">
       <header className="dashboard-header">
-        <a className="dashboard-brand" href="/" aria-label="HITL IDS Dashboard home">
-          <ShieldCheck size={17} strokeWidth={2.4} />
-          <strong>HITL IDS Dashboard</strong>
-        </a>
+        
+      <a className="dashboard-brand" href="/" aria-label="TriageKite home">
+  <svg
+    className="dashboard-brand-logo"
+    viewBox="0 0 40 40"
+    aria-hidden="true"
+  >
+    <path
+      d="M8 7 L24 2 L30 17 L12 28 Z"
+      fill="currentColor"
+    />
+    <path
+      d="M12 28 C10 32 6 34 2 36"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    />
+  </svg>
+  <strong>TriageKite</strong>
+</a>
+
         <label className="dashboard-search">
           <span className="sr-only">Search alerts, IPs, signatures</span>
           <input type="search" placeholder="⌕  Search alerts, IPs, signatures" />
