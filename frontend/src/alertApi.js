@@ -1,6 +1,17 @@
 export const maxAlertSearchLength = 200
 export const liveImportPath = '/admin/imports?source=live'
 export const liveOverviewPath = '/?source=live'
+export const liveReportPath = '/reports/round-quality?source=live'
+
+export function liveFeedbackPath(alertId) {
+  const params = new URLSearchParams({ source: 'live' })
+  if (alertId != null) params.set('alert_id', alertId)
+  return `/feedback-history?${params}`
+}
+
+export function signInPath(next = liveOverviewPath) {
+  return `/login?${new URLSearchParams({ next })}`
+}
 
 export function liveQueuePath(query = '') {
   const params = new URLSearchParams({ source: 'live' })
@@ -25,8 +36,16 @@ export async function requestAlertApi(path, options) {
   const payload = await response.json().catch(() => null)
   if (!response.ok) {
     const detail = typeof payload?.detail === 'string' ? payload.detail : `The alert API returned HTTP ${response.status}.`
-    throw new Error(detail)
+    const error = new Error(detail)
+    error.status = response.status
+    const seconds = Number(response.headers.get('Retry-After'))
+    if (Number.isFinite(seconds) && seconds > 0) error.retryAfter = seconds
+    throw error
   }
   if (!payload || typeof payload !== 'object') throw new Error('The alert API did not return JSON. Check that /api is routed to the backend.')
   return payload
+}
+
+export function alertJson(method, data) {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
 }

@@ -234,12 +234,16 @@ function LatestAlerts({ alerts }) {
 }
 
 export default function Overview({ data, range, onRangeChange, onOpenQueue, demoCharts, previewControl, live = false }) {
-  const reviewRows = statuses.map((status) => ({ ...status, count: data.review_status_counts?.[status.id.replace('-', '_')] ?? 0 }))
+  const reviewCounts = data.review_status_counts ?? {}
+  const reviewRows = statuses
+    .map((status) => ({ ...status, key: status.id.replace('-', '_') }))
+    .filter(({ key }) => !live || Object.hasOwn(reviewCounts, key))
+    .map((status) => ({ ...status, count: reviewCounts[status.key] ?? 0 }))
   const severityRows = severities.map((row) => ({ ...row, count: data.severity_counts[row.id] ?? 0 }))
   const total = data.total_alerts
   const otherSeverity = total - severityRows.reduce((sum, { count }) => sum + count, 0)
   if (live && otherSeverity > 0) severityRows.push({ id: 'other', label: 'Other or missing', color: 'var(--ov-neutral)', count: otherSeverity })
-  const reviewed = reviewRows.find(({ id }) => id === 'reviewed').count
+  const reviewed = reviewCounts.reviewed ?? 0
   const rangeCaption = ranges.find(({ id }) => id === range)?.caption
   const queueAction = (filter) => onOpenQueue && ((value) => onOpenQueue({ [filter]: value }))
 
@@ -259,7 +263,7 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue, demo
 
       <dl className="overview-metrics" data-empty={!total} data-live={live}>
         <MetricCard label="Total alerts" value={total} detail={total ? rangeCaption : 'No alerts imported'} color="var(--ov-blue)" trend={demoCharts?.trends.total} />
-        {!live && reviewRows.map(({ id, label, color, count }) => (
+        {reviewRows.map(({ id, label, color, count }) => (
           <MetricCard
             key={id}
             label={label}
@@ -280,7 +284,7 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue, demo
           >
             <AlertVolume series={demoCharts.alertVolume} ticks={demoCharts.volumeTicks} />
           </Panel>}
-          <div className="overview-distributions" data-signatures={Boolean(demoCharts)} data-live={live}>
+          <div className="overview-distributions" data-signatures={Boolean(demoCharts)} data-live={live} data-has-reviews={reviewRows.length > 0}>
             <Panel title="By original severity">
               <DistributionDonut rows={severityRows} value={number.format(total)} caption="alerts" onSelect={queueAction('severity')} />
             </Panel>
@@ -290,7 +294,7 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue, demo
             {demoCharts && <Panel title="Top signatures">
               <BarRows rows={demoCharts.topSignatures.map((row) => ({ ...row, color: 'var(--ov-sky)' }))} />
             </Panel>}
-            {!live && <Panel title="By review status">
+            {reviewRows.length > 0 && <Panel title="By review status">
               <DistributionDonut rows={reviewRows} value={`${Math.round((reviewed / total) * 100)}%`} caption="reviewed" onSelect={queueAction('reviewStatus')} />
             </Panel>}
           </div>

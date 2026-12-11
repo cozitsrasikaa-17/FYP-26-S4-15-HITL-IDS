@@ -1,32 +1,17 @@
 import hashlib
 import json
-import os
 from collections import Counter
 from contextlib import asynccontextmanager
 from ipaddress import ip_address
-from pathlib import Path
 from typing import Annotated
 
-import psycopg
-from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
-from psycopg.rows import dict_row
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+from auth import CurrentUser, current_user, import_user, init_auth, router as auth_router
+from database import connect_db
+from reviews import init_reviews, latest_review, router as review_router
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
-
-
-def connect_db():
-    return psycopg.connect(
-        host=os.getenv("POSTGRES_HOST", "127.0.0.1"),
-        port=os.getenv("POSTGRES_PORT", "5433"),
-        dbname="hitl_ids",
-        user="hitl_app",
-        password=os.environ["POSTGRES_PASSWORD"],
-        connect_timeout=5,
-        row_factory=dict_row,
-    )
 
 
 def network_address(value):
@@ -85,10 +70,22 @@ async def lifespan(app: FastAPI):
             """
         )
         add_network_columns(db)
+        init_auth(db)
+        init_reviews(db)
     yield
 
 
 app = FastAPI(title="HITL IDS API", lifespan=lifespan)
+app.include_router(auth_router)
+app.include_router(review_router)
+
+
+@app.middleware("http")
+async def prevent_api_caching(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.get("/api/health")
@@ -104,7 +101,7 @@ def database_health():
     return {"database": "ok"}
 
 
-@app.post("/api/imports")
+@app.post("/api/imports", dependencies=[Depends(import_user)])
 def import_alerts(file: UploadFile = File(...)):
     content = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
@@ -210,7 +207,7 @@ def import_alerts(file: UploadFile = File(...)):
     }
 
 
-@app.get("/api/alerts")
+@app.get("/api/alerts", dependencies=[Depends(current_user)])
 def list_alerts(q: Annotated[str, Query(max_length=200)] = ""):
     term = q.strip().lower()
     if "\x00" in term:
@@ -220,8 +217,9 @@ def list_alerts(q: Annotated[str, Query(max_length=200)] = ""):
     with connect_db() as db:
         alerts = db.execute(
             """
-            SELECT id, event_timestamp, signature_id, signature, original_severity, src_ip, dest_ip
-            FROM smoke_alerts
+            SELECT id, event_timestamp, signature_id, signature, original_severity, src_ip, dest_ip,
+                   EXISTS (SELECT 1 FROM live_reviews AS r WHERE r.alert_id = a.id) AS reviewed
+            FROM smoke_alerts AS a
             WHERE %(term)s = ''
                OR strpos(id::text, %(id)s) > 0
                OR strpos(signature_id::text, %(term)s) > 0
@@ -238,31 +236,34 @@ def list_alerts(q: Annotated[str, Query(max_length=200)] = ""):
 
 
 @app.get("/api/alerts/{alert_id}")
-def get_alert(alert_id: int):
+def get_alert(alert_id: int, user: CurrentUser):
     with connect_db() as db:
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         alert = db.execute(
             """
             SELECT id, event_timestamp, signature_id, signature,
-                   original_severity, src_ip, dest_ip, raw_eve
-            FROM smoke_alerts
+                   original_severity, src_ip, dest_ip, raw_eve,
+                   EXISTS (SELECT 1 FROM live_reviews AS r WHERE r.alert_id = a.id) AS reviewed
+            FROM smoke_alerts AS a
             WHERE id = %s
             """,
             (alert_id,),
         ).fetchone()
 
-    if alert is None:
-        raise HTTPException(404, "Alert not found")
+        if alert is None:
+            raise HTTPException(404, "Alert not found")
+        return {**alert, "my_review": latest_review(db, alert_id, user["username"])}
 
-    return alert
 
-
-@app.get("/api/stats/overview")
+@app.get("/api/stats/overview", dependencies=[Depends(current_user)])
 def overview_stats():
     severity_counts = Counter({"1": 0, "2": 0, "3": 0})
     category_counts = Counter()
     total_alerts = 0
 
     with connect_db() as db:
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        reviewed = db.execute("SELECT count(DISTINCT alert_id) AS count FROM live_reviews").fetchone()["count"]
         with db.cursor(name="overview_alerts") as cursor:
             cursor.execute("SELECT original_severity, raw_eve FROM smoke_alerts")
 
@@ -280,6 +281,7 @@ def overview_stats():
 
     return {
         "total_alerts": total_alerts,
+        "review_status_counts": {"unreviewed": total_alerts - reviewed, "reviewed": reviewed},
         "severity_counts": dict(severity_counts),
         "category_counts": [
             {"category": name, "count": count}

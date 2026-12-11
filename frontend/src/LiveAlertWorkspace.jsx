@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { alertDetailPath, liveImportPath, liveOverviewPath, liveQueuePath, maxAlertSearchLength, requestAlertApi } from './alertApi.js'
 import Overview from './Overview.jsx'
-import { Button, DataTable, EmptyState, Facts, Field, Notice, Panel, Stats, WorkspacePage } from './WorkspaceUI.jsx'
+import { Badge, Button, DataTable, Facts, Field, Notice, Panel, Stats, WorkspacePage } from './WorkspaceUI.jsx'
+import { useAlertRequest } from './useAlertRequest.js'
+import LiveRequestState from './LiveRequestState.jsx'
+import { LiveAlertReview } from './LiveReviewWorkspace.jsx'
 
 const maxUploadBytes = 5 * 1024 * 1024
 const severityLabels = { 1: '1 – High', 2: '2 – Medium', 3: '3 – Low' }
@@ -10,30 +13,7 @@ const resultMetrics = [
   ['imported', 'Imported'], ['duplicates', 'Duplicates skipped'], ['skipped_non_alerts', 'Other events skipped'], ['rejected', 'Rejected'],
 ]
 
-function useAlertRequest(path) {
-  const [attempt, setAttempt] = useState(0)
-  const [result, setResult] = useState(null)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    requestAlertApi(path, { signal: controller.signal }).then(
-      (data) => { if (!controller.signal.aborted) setResult({ attempt, path, data }) },
-      (error) => { if (!controller.signal.aborted) setResult({ attempt, path, error: error.message }) },
-    )
-    return () => controller.abort()
-  }, [attempt, path])
-
-  const current = result?.path === path && result.attempt === attempt ? result : null
-  return { ...current, pending: !current, retry: () => setAttempt((value) => value + 1) }
-}
-
-function AlertRequestState({ request, children }) {
-  if (request.pending) return <Notice>Loading from the alert database…</Notice>
-  if (request.error) return <EmptyState title="Could not load live data" error action={<Button onClick={request.retry}>Retry</Button>}>{request.error}</EmptyState>
-  return children
-}
-
-export function LiveAlertQueue() {
+export function LiveAlertQueue({ account }) {
   const [params] = useSearchParams()
   const q = (params.get('q') ?? '').trim().slice(0, maxAlertSearchLength)
   const request = useAlertRequest(q ? `/alerts?${new URLSearchParams({ q })}` : '/alerts')
@@ -47,13 +27,13 @@ export function LiveAlertQueue() {
   }
 
   return <WorkspacePage title="Alert Queue" description="Live Suricata alerts imported into PostgreSQL."
-    actions={<><Link to={liveImportPath} className="workspace-link-button">Import EVE JSON</Link><Link to="/queue" className="workspace-link">Sample queue</Link></>}>
+    actions={<>{account.role === 'admin' && <Link to={liveImportPath} className="workspace-link-button">Import EVE JSON</Link>}<Link to="/queue" className="workspace-link">Sample queue</Link></>}>
     <form className="workspace-filters" onSubmit={search} key={q}>
       <Field label="Search live alerts"><input name="q" type="search" defaultValue={q} maxLength={maxAlertSearchLength} placeholder="Alert ID, IP or signature" /></Field>
       <Button kind="primary" type="submit">Search</Button>
       {q && <Link className="workspace-link" to={liveQueuePath()}>Clear search</Link>}
     </form>
-    <AlertRequestState request={request}>
+    <LiveRequestState request={request}>
       <Panel title={q ? 'Search results' : 'Latest imported alerts'} description="Up to 100 matches are shown, newest import first."
         action={<Button onClick={request.retry}>Refresh</Button>}>
         <DataTable rows={request.data?.alerts ?? []} caption="Live alerts" empty={q ? 'No alerts match this search.' : 'No alerts have been imported.'} columns={[
@@ -63,9 +43,10 @@ export function LiveAlertQueue() {
           { key: 'src_ip', label: 'Source IP', render: ({ src_ip }) => src_ip || '—' },
           { key: 'dest_ip', label: 'Destination IP', render: ({ dest_ip }) => dest_ip || '—' },
           { key: 'original_severity', label: 'Original severity', render: ({ original_severity }) => severityLabels[original_severity] ?? original_severity ?? '—' },
+          { key: 'reviewed', label: 'Review status', render: ({ reviewed }) => <Badge tone={reviewed ? 'success' : 'neutral'}>{reviewed ? 'Reviewed' : 'Unreviewed'}</Badge> },
         ]} />
       </Panel>
-    </AlertRequestState>
+    </LiveRequestState>
   </WorkspacePage>
 }
 
@@ -77,7 +58,7 @@ export function LiveAlertDetails() {
 
   return <WorkspacePage title={`Alert Details · #${alertId}`} description="Original fields from the imported Suricata event."
     actions={<Link className="workspace-link-button" to={liveQueuePath(params.get('q') ?? '')}>Back to live queue</Link>}>
-    <AlertRequestState request={request}>
+    <LiveRequestState request={request}>
       {alert && <>
         <Panel title={alert.signature}>
           <Facts items={[
@@ -85,9 +66,10 @@ export function LiveAlertDetails() {
             ['Event time', alert.event_timestamp || '—'], ['Source IP', alert.src_ip || '—'], ['Destination IP', alert.dest_ip || '—'],
           ]} />
         </Panel>
+        <LiveAlertReview key={alert.id} alert={alert} />
         <Panel title="Raw EVE event"><pre className="live-eve-json">{alert.raw_eve}</pre></Panel>
       </>}
-    </AlertRequestState>
+    </LiveRequestState>
   </WorkspacePage>
 }
 
@@ -145,5 +127,5 @@ export function LiveImport() {
 export function LiveOverview({ previewControl }) {
   const request = useAlertRequest('/stats/overview')
   if (request.data) return <Overview data={request.data} range="all" previewControl={previewControl} live />
-  return <WorkspacePage title="Overview" actions={previewControl}><AlertRequestState request={request} /></WorkspacePage>
+  return <WorkspacePage title="Overview" actions={previewControl}><LiveRequestState request={request} /></WorkspacePage>
 }
