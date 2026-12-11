@@ -1,5 +1,6 @@
+
 import { useEffect, useState } from 'react'
-import { ShieldCheck, AlertTriangle, LockKeyhole } from 'lucide-react'
+import { AlertTriangle, LockKeyhole } from 'lucide-react'
 import './Login.css'
 
 export default function Login() {
@@ -16,7 +17,11 @@ export default function Login() {
     if (!isLocked || !lockUntil) return undefined
 
     const updateCountdown = () => {
-      const remaining = Math.max(0, Math.ceil((lockUntil - Date.now()) / 1000))
+      const remaining = Math.max(
+        0,
+        Math.ceil((lockUntil - Date.now()) / 1000)
+      )
+
       setRemainingSeconds(remaining)
 
       if (remaining === 0) {
@@ -29,6 +34,7 @@ export default function Login() {
 
     updateCountdown()
     const timer = window.setInterval(updateCountdown, 1000)
+
     return () => window.clearInterval(timer)
   }, [isLocked, lockUntil])
 
@@ -36,7 +42,8 @@ export default function Login() {
     event.preventDefault()
     if (isLocked) return
 
-    // Frontend demonstration only. Real credential verification belongs on the backend.
+    // Frontend demonstration only.
+    // Real credential verification belongs on the backend.
     const nextAttempts = failedAttempts + 1
     setFailedAttempts(nextAttempts)
 
@@ -56,100 +63,127 @@ export default function Login() {
 
   return (
     <main className="login-page">
-      <header className="login-header">
-        <a className="login-header-brand" href="/" aria-label="HITL IDS Dashboard home">
-          <ShieldCheck size={16} strokeWidth={2.3} />
-          <strong>HITL IDS Dashboard</strong>
-        </a>
-      </header>
 
+      {/* Top dark strip */}
+      <header className="login-header" />
+
+      {/* Main login content */}
       <div className="login-content">
-        <section className="login-intro" aria-label="About HITL IDS">
-          <div className="login-intro-copy">
-            <h1>Human-in-the-Loop Intrusion Detection Dashboard</h1>
-            <p>Import Suricata alerts, review them as a team, and see alert priority adapt to analyst feedback.</p>
-            <ul className="login-features">
-              <li>✓ <span>Original IDS fields are never changed</span></li>
-              <li>✓ <span>Every decision is kept in an audit trail</span></li>
-            </ul>
+
+        {/* TriageKite Logo */}
+        <section className="login-brand">
+          <div className="login-brand-row">
+            
+<svg
+  className="login-logo"
+  viewBox="0 0 52 52"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+  aria-hidden="true"
+>
+  <path
+    d="M19 12 L37 4 L46 23 L25 39 L20 17 Z"
+    fill="#202a34"
+  />
+  <path
+  d="M25 39 C22 41 19 44 16 46 C12 49 9 50 5 50"
+  stroke="#202a34"
+  strokeWidth="1.5"
+  strokeLinecap="round"
+/>
+</svg>
+
+            <h1>
+              Triage<span>Kite</span>
+            </h1>
           </div>
 
-          <div className="login-authorised">
-            <strong>🔒 Authorised users only</strong>
-            <p>Access is limited to registered accounts. Sign-in attempts and review decisions are recorded in the audit trail.</p>
-          </div>
+          <p>Human-in-the-Loop Intrusion Detection Dashboard</p>
         </section>
 
-        <section className="login-panel" aria-label="Sign in">
-          <div className="login-card">
-            <h2>Sign in</h2>
+        {/* Sign in card */}
+        <section className="login-card" aria-label="Sign in">
+          <h2>Sign in</h2>
 
-            {loginStatus === 'error' && (
-              <div className="login-alert login-alert-error" role="alert">
-                <AlertTriangle size={13} />
-                <strong>Incorrect username or password.</strong>
-              </div>
-            )}
+          {loginStatus === 'error' && (
+            <div className="login-alert login-alert-error" role="alert">
+              <AlertTriangle size={14} />
+              <strong>Incorrect username or password.</strong>
+            </div>
+          )}
 
-            {isLocked && (
-              <div className="login-alert login-alert-locked" role="alert">
-                <LockKeyhole size={14} />
-                <strong>
-                  Account locked after 5 failed sign-ins. Try again after 15 minutes.
-                  This lockout is recorded in the audit trail.
-                </strong>
-              </div>
-            )}
+          {isLocked && (
+            <div className="login-alert login-alert-locked" role="alert">
+              <LockKeyhole size={14} />
+              <strong>
+                Account locked after 5 failed sign-ins.
+                Try again in {minutes}:{seconds}.
+                This lockout is recorded in the audit trail.
+              </strong>
+            </div>
+          )}
 
-            <form onSubmit={handleSubmit}>
-              <div className="login-field">
-                <label htmlFor="login-username">Username</label>
-                <input
-                  id="login-username"
-                  className="login-input"
-                  type="text"
-                  placeholder={loginStatus === 'normal' ? '[username]' : ''}
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                  autoComplete="username"
-                  required
-                  disabled={isLocked}
-                />
-              </div>
+          <form onSubmit={handleSubmit}>
+            <div className="login-field">
+              <label htmlFor="login-username">Username</label>
 
-              <div className="login-field">
-                <label htmlFor="login-password">Password</label>
-                <input
-                  id="login-password"
-                  className="login-input"
-                  type="password"
-                  placeholder={loginStatus === 'normal' ? '[password]' : ''}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="current-password"
-                  required
-                  disabled={isLocked}
-                />
-              </div>
+              <input
+                id="login-username"
+                className="login-input"
+                type="text"
+                placeholder="[username]"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                autoComplete="username"
+                required
+                disabled={isLocked}
+              />
+            </div>
 
-              <button type="submit" className="login-submit" disabled={isLocked}>
-                Sign in
-              </button>
-            </form>
+            <div className="login-field">
+              <label htmlFor="login-password">Password</label>
 
-            {loginStatus === 'error' ? (
-              <p className="login-state-note">5 failed attempts lock the account for 15 minutes.</p>
-            ) : isLocked ? (
-              <p className="login-state-note">Need help? Contact the System Admin.</p>
-            ) : null}
-          </div>
+              <input
+                id="login-password"
+                className="login-input"
+                type="password"
+                placeholder="[password]"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password"
+                required
+                disabled={isLocked}
+              />
+            </div>
 
-          <div className="login-pdpa">
-            <p>Personal data notice (PDPA): this system stores your username, role and review decisions for audit. Your session ends after 30 minutes of inactivity.</p>
-          </div>
+            <button
+              type="submit"
+              className="login-submit"
+              disabled={isLocked}
+            >
+              Sign in
+            </button>
+          </form>
         </section>
+
+        {/* Authorised users notice */}
+        <div className="login-authorised">
+          <LockKeyhole size={10} />
+          <span>
+            Authorised users only. Sign-in attempts and review decisions
+            are recorded in the audit trail.
+          </span>
+        </div>
+
       </div>
+
+      {/* Bottom footer */}
+      <footer className="login-footer">
+        Personal data notice (PDPA): this system stores your username,
+        role and review decisions for audit. Your session ends after
+        30 minutes of inactivity. · v1.0 · © 2026 FYP-26-S4-15
+      </footer>
+
     </main>
   )
 }
-
