@@ -1,36 +1,29 @@
+
 import { useEffect, useState } from 'react'
-import {
-  Hexagon,
-  Check,
-  Eye,
-  EyeOff,
-  AlertTriangle,
-  Lock,
-  Info,
-} from 'lucide-react'
+import { AlertTriangle, LockKeyhole } from 'lucide-react'
 import './Login.css'
 
 export default function Login() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const [loginStatus, setLoginStatus] = useState('normal')
   const [failedAttempts, setFailedAttempts] = useState(0)
   const [lockUntil, setLockUntil] = useState(null)
   const [remainingSeconds, setRemainingSeconds] = useState(0)
 
   const isLocked = loginStatus === 'locked'
+
   useEffect(() => {
-    if (!isLocked || !lockUntil) return
-  
-    function updateCountdown() {
+    if (!isLocked || !lockUntil) return undefined
+
+    const updateCountdown = () => {
       const remaining = Math.max(
         0,
         Math.ceil((lockUntil - Date.now()) / 1000)
       )
-  
+
       setRemainingSeconds(remaining)
-  
+
       if (remaining === 0) {
         setLoginStatus('normal')
         setFailedAttempts(0)
@@ -38,185 +31,107 @@ export default function Login() {
         setPassword('')
       }
     }
-  
+
     updateCountdown()
-  
-    const timer = setInterval(updateCountdown, 1000)
-  
-    return () => clearInterval(timer)
+    const timer = window.setInterval(updateCountdown, 1000)
+
+    return () => window.clearInterval(timer)
   }, [isLocked, lockUntil])
-  const minutes = Math.floor(remainingSeconds / 60)
-  const seconds = remainingSeconds % 60
-
-useEffect(() => {
-  if (loginStatus !== 'locked') return
-
-  if (remainingSeconds <= 0) {
-    setLoginStatus('normal')
-    setFailedAttempts(0)
-    setPassword('')
-    return
-  }
-
-  const timer = setTimeout(() => {
-    setRemainingSeconds((previous) => previous - 1)
-  }, 1000)
-
-  return () => clearTimeout(timer)
-}, [loginStatus, remainingSeconds])
 
   function handleSubmit(event) {
     event.preventDefault()
-
     if (isLocked) return
 
     // Frontend demonstration only.
-    // Real credential verification must be handled by the backend.
+    // Real credential verification belongs on the backend.
     const nextAttempts = failedAttempts + 1
     setFailedAttempts(nextAttempts)
 
     if (nextAttempts >= 5) {
-      setUsername('analyst_e')
+      setUsername(username || 'analyst01')
       setLockUntil(Date.now() + 15 * 60 * 1000)
       setRemainingSeconds(15 * 60)
       setLoginStatus('locked')
     } else {
-      setUsername(username || 'analyst_a')
+      setUsername(username || 'analyst01')
       setLoginStatus('error')
     }
   }
 
-  function resetDemo() {
-    setUsername('')
-    setPassword('')
-    setFailedAttempts(0)
-    setLoginStatus('normal')
-    setShowPassword(false)
-    setLockUntil(null)
-    setRemainingSeconds(0)
-  }
+  const minutes = Math.floor(remainingSeconds / 60)
+  const seconds = String(remainingSeconds % 60).padStart(2, '0')
 
   return (
     <main className="login-page">
-      {/* Left information panel */}
-      <section className="login-left">
-        <div className="login-brand">
-          <Hexagon aria-hidden="true" />
-          <span>HITL IDS</span>
-        </div>
 
-        {/* Dashboard illustration */}
-        <div className="login-illustration" aria-hidden="true">
-          <div className="illustration-top">
-            <div className="illustration-line" />
-            <div className="illustration-pill" />
+      {/* Top dark strip */}
+      <header className="login-header" />
+
+      {/* Main login content */}
+      <div className="login-content">
+
+        {/* TriageKite Logo */}
+        <section className="login-brand">
+          <div className="login-brand-row">
+            
+<svg
+  className="login-logo"
+  viewBox="0 0 52 52"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+  aria-hidden="true"
+>
+  <path
+    d="M19 12 L37 4 L46 23 L25 39 L20 17 Z"
+    fill="#202a34"
+  />
+  <path
+  d="M25 39 C22 41 19 44 16 46 C12 49 9 50 5 50"
+  stroke="#202a34"
+  strokeWidth="1.5"
+  strokeLinecap="round"
+/>
+</svg>
+
+            <h1>
+              Triage<span>Kite</span>
+            </h1>
           </div>
 
-          {[
-            { color: '#f15b70', width: '65%' },
-            { color: '#f5b942', width: '48%' },
-            { color: '#52a8f5', width: '55%' },
-            { color: '#20c997', width: '40%' },
-          ].map((item, index) => (
-            <div className="illustration-row" key={index}>
-              <span
-                className="illustration-dot"
-                style={{ background: item.color }}
-              />
-              <div
-                className="illustration-bar"
-                style={{ width: item.width }}
-              />
-            </div>
-          ))}
+          <p>Human-in-the-Loop Intrusion Detection Dashboard</p>
+        </section>
 
-          <div className="illustration-shortcuts">
-            <div className="illustration-shortcut">—　 Alerts</div>
-            <div className="illustration-shortcut">—　 Unreviewed</div>
-            <div className="illustration-shortcut">—　 Model</div>
-          </div>
-        </div>
-
-        <div className="login-intro">
-          <h1>
-            Review IDS alerts with your team's judgement built in.
-          </h1>
-
-          <p>
-            Suricata alerts, analyst feedback and explainable priority
-            in one place.
-          </p>
-
-          <ul className="login-features">
-            <li>
-              <Check />
-              Prioritised alert queue with original severity kept
-            </li>
-            <li>
-              <Check />
-              Structured feedback: classification, reason, confidence
-            </li>
-            <li>
-              <Check />
-              "Why This Priority?" explanation for every score
-            </li>
-            <li>
-              <Check />
-              Stable layout — the queue reorders only on Refresh
-            </li>
-          </ul>
-        </div>
-
-        <footer className="login-footer">
-          FYP-26-S4-15 Prototype · Suricata alerts imported from
-          CIC-IDS2017 captures
-        </footer>
-      </section>
-
-      {/* Right login panel */}
-      <section className="login-right">
-        <div className="login-card">
+        {/* Sign in card */}
+        <section className="login-card" aria-label="Sign in">
           <h2>Sign in</h2>
-          <p className="login-subtitle">
-            Access the alert queue and analyst review tools.
-          </p>
 
           {loginStatus === 'error' && (
-            <div className="login-alert" role="alert">
-              <AlertTriangle />
-              <div>
-                <strong>Incorrect username or password</strong>
-                <p>
-                  Check your details and try again. After 5 failed
-                  attempts the account is locked for 15 minutes.
-                </p>
-              </div>
+            <div className="login-alert login-alert-error" role="alert">
+              <AlertTriangle size={14} />
+              <strong>Incorrect username or password.</strong>
             </div>
           )}
 
-          {loginStatus === 'locked' && (
-            <div className="login-alert" role="alert">
-              <Lock />
-              <div>
-                <strong>Account locked for 15 minutes</strong>
-                <p>
-                   5 failed sign-ins in a row. You can try again in{' '}
-                   {Math.floor(remainingSeconds / 60)}:
-                   {String(remainingSeconds % 60).padStart(2, '0')}.
-                   The lockout is recorded in the audit trail.
-                </p>
-              </div>
+          {isLocked && (
+            <div className="login-alert login-alert-locked" role="alert">
+              <LockKeyhole size={14} />
+              <strong>
+                Account locked after 5 failed sign-ins.
+                Try again in {minutes}:{seconds}.
+                This lockout is recorded in the audit trail.
+              </strong>
             </div>
           )}
 
           <form onSubmit={handleSubmit}>
             <div className="login-field">
               <label htmlFor="login-username">Username</label>
+
               <input
                 id="login-username"
                 className="login-input"
                 type="text"
-                placeholder="Enter your username"
+                placeholder="[username]"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 autoComplete="username"
@@ -228,32 +143,17 @@ useEffect(() => {
             <div className="login-field">
               <label htmlFor="login-password">Password</label>
 
-              <div className="login-input-wrap">
-                <input
-                  id="login-password"
-                  className="login-input login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="current-password"
-                  minLength={12}
-                  required
-                  disabled={isLocked}
-                />
-
-                <button
-                  type="button"
-                  className="login-password-toggle"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  disabled={isLocked}
-                >
-                  {showPassword ? <EyeOff /> : <Eye />}
-                </button>
-              </div>
-
-              <p className="login-hint">Minimum 12 characters</p>
+              <input
+                id="login-password"
+                className="login-input"
+                type="password"
+                placeholder="[password]"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password"
+                required
+                disabled={isLocked}
+              />
             </div>
 
             <button
@@ -264,45 +164,26 @@ useEffect(() => {
               Sign in
             </button>
           </form>
+        </section>
 
-          <p className="login-forgot">
-            Forgot password? Contact your System Administrator.
-          </p>
-
-          <div className="login-pdpa">
-            <Info />
-            <div>
-              <strong>Personal data notice (PDPA)</strong>
-              <p>
-                We hold your name, username, role and the reviews you
-                record — used only for alert review, feedback and
-                prioritisation. Sessions end after 30 min idle.
-              </p>
-            </div>
-          </div>
-
-          {/* Demo controls for testing the three Figma states */}
-          {loginStatus !== 'normal' && (
-            <button
-              type="button"
-              onClick={resetDemo}
-              style={{
-                marginTop: '14px',
-                width: '100%',
-                border: '1px solid #d7e0ec',
-                borderRadius: '6px',
-                padding: '9px',
-                background: '#ffffff',
-                color: '#475569',
-                fontSize: '10px',
-                cursor: 'pointer',
-              }}
-            >
-              Reset Demo Login
-            </button>
-          )}
+        {/* Authorised users notice */}
+        <div className="login-authorised">
+          <LockKeyhole size={10} />
+          <span>
+            Authorised users only. Sign-in attempts and review decisions
+            are recorded in the audit trail.
+          </span>
         </div>
-      </section>
+
+      </div>
+
+      {/* Bottom footer */}
+      <footer className="login-footer">
+        Personal data notice (PDPA): this system stores your username,
+        role and review decisions for audit. Your session ends after
+        30 minutes of inactivity. · v1.0 · © 2026 FYP-26-S4-15
+      </footer>
+
     </main>
   )
 }
