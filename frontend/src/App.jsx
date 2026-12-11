@@ -154,7 +154,7 @@ export default function App() {
     <div className="overview-preview">
       <header className="overview-topbar">
         <NavLink className="overview-brand" to="/" end>
-          <span className="overview-kite" aria-hidden="true" />
+          <span className="triagekite-mark" aria-hidden="true" />
           <strong>TriageKite</strong>
         </NavLink>
         <div className="topbar-search">

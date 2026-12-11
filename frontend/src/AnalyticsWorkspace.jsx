@@ -336,7 +336,7 @@ export function RoundQualityReport({ actor, data }) {
       <Panel title="Conflicts flagged in this round"><DataTable caption="Round conflicts" rows={conflicts} columns={[
         { key: 'id', label: 'Alert' }, { key: 'signature', label: 'Signature' },
         ...[0, 1].map((i) => ({ key: `reviewer-${i}`, label: `Reviewer ${i + 1}`, render: ({ reviews }) => `${reviews[i].analyst} · ${reviews[i].classification}` })),
-        { key: 'action', label: 'Action', render: ({ id }) => <Link className="workspace-link" to={`/conflicts/${id}`}>Adjudicate</Link> },
+        { key: 'action', label: 'Action', render: ({ id }) => <Link className="workspace-link" to={`/conflicts/${encodeURIComponent(id)}`}>Adjudicate</Link> },
       ]} /></Panel>
     </> : <Panel><EmptyState title="No report available">{round?.status !== 'Closed' ? 'Reports are available after the round closes.' : reportSamples[roundId] ? 'Select Generate report to view the results.' : 'There is no sample report data for this round.'}</EmptyState></Panel>}
   </WorkspacePage>

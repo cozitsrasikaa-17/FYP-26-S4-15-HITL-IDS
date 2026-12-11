@@ -10,14 +10,27 @@ export const classifications = ['Confirmed Threat', 'False Positive', 'Needs Inv
 export const reasonsByClassification = {
   'Confirmed Threat': ['Confirmed malicious', 'Policy violation', 'Other'],
   'False Positive': ['Authorised test', 'Known scanner', 'Internal admin tool', 'Other'],
-  'Needs Investigation': ['Insufficient evidence'],
+  'Needs Investigation': ['Insufficient evidence', 'Insufficient context'],
 }
 
 export const classificationTone = {
   'Confirmed Threat': 'danger', 'False Positive': 'success', 'Needs Investigation': 'warning',
 }
 
-export const feedback = [
+const wireframeFeedback = [
+  ['#0972', roles.analyst.name, 'False Positive', 'Internal admin tool', 'High', '2026-12-05T15:31:00Z'],
+  ['#0998', 'Analyst B', 'False Positive', 'Internal admin tool', 'Medium', '2026-12-04T16:12:00Z'],
+  ['#0990', roles.analyst.name, 'Needs Investigation', 'Insufficient context', 'Medium', '2026-12-04T15:40:00Z'],
+].map(([alert, analyst, classification, reason, confidence, time]) => ({
+  id: `review-${alert.slice(1)}`, alert, analyst, classification, reason, confidence, time, type: 'Original', round: 'Live',
+}))
+
+export const simulatedFeedback = {
+  id: 'review-simulated-0841', alert: '#0841', analyst: 'sim-user', classification: 'False Positive', reason: 'Other',
+  confidence: 'High', time: '2026-12-02T14:00:00Z', type: 'Original', round: 'R4',
+}
+
+export const feedback = wireframeFeedback.concat([
   ['A-10472', 'ET SCAN Potential SSH Scan', 'Analyst A', 'B3', 'Confirmed Threat', 'Confirmed malicious', 'High', 'Revision 1', 'Confidence Medium → High', '28', '15:31'],
   ['A-10472', 'ET SCAN Potential SSH Scan', 'Analyst A', 'B3', 'Confirmed Threat', 'Confirmed malicious', 'Medium', 'Original', 'Repeated SSH auth from NAT', '28', '15:20'],
   ['A-10301', 'ET SCAN Nmap Scripting Engine', 'Analyst A', 'B3', 'Confirmed Threat', 'Confirmed malicious', 'High', 'Original', 'SMB probing from NAT host', '28', '14:12'],
@@ -31,7 +44,7 @@ export const feedback = [
 ].map(([alert, signature, analyst, round, classification, reason, confidence, type, note, day, time], index) => ({
   id: `review-${index}`, alert, signature, analyst, round, classification, reason, confidence, type, note,
   time: `2026-11-${day}T${time}:00`,
-}))
+})))
 
 export const statusHistory = [
   ['A-10472', 'ET SCAN Potential SSH Scan', 'Analyst A', 'In Review', 'Reviewed', '28', '15:20:41'],
@@ -60,10 +73,29 @@ const conflicts = [
   ],
 }))
 
+const wireframeConflict = {
+  id: '#1005',
+  signature: 'ET DOS Possible LOIC HTTP flood',
+  severity: 1,
+  round: 'R2',
+  time: '2026-11-12T16:00:00Z',
+  exampleDecision: { classification: 'Confirmed Threat', reason: 'Confirmed malicious' },
+  reviews: [
+    { analyst: 'analyst01', type: 'Original', classification: 'Confirmed Threat', reason: 'Confirmed malicious', confidence: 'High', note: 'Burst of HTTP GET requests from one source, matches LOIC.', time: '12 Nov 15:12 UTC' },
+    { analyst: 'analyst02', type: 'Independent review', classification: 'False Positive', reason: 'Authorised test', confidence: 'Medium', note: 'Looks like a scheduled load test of the web server.', time: '12 Nov 15:40 UTC' },
+  ],
+}
+
 const investigations = [
-  { id: 'A-10255', signature: 'ET POLICY SSH session in progress', severity: '2 · Medium', analyst: 'Analyst C', round: 'B2', note: 'Internal SSH to web host' },
-  { id: 'A-10231', signature: 'ET INFO Session Traversal Utilities', severity: '3 · Low', analyst: 'Analyst A', round: 'B2', note: 'Check whether this application is approved' },
-]
+  ['#0985', 'ET INFO Executable download', 'Analyst B', 'Unclear traffic'],
+  ['#0951', 'ET SCAN Potential SSH Scan', roles.analyst.name, 'Odd source port', 'Analyst B'],
+  ['#0944', 'ET DNS Query to a *.top domain', 'Analyst B', 'Unknown domain owner', roles.analyst.name],
+  ['#0921', 'ET POLICY TLS self-signed cert', 'Analyst C', 'Unknown certificate issuer'],
+  ['#0907', 'ET SCAN Potential FTP Brute-Force', roles.analyst.name, 'Partial session only', roles.analyst.name],
+  ['#0893', 'ET INFO Windows Update', 'Analyst B', 'Unusual update host', 'Analyst C'],
+].map(([id, signature, analyst, note, assignee], index) => ({ id, signature, analyst, note, assignee, ageDays: index + 1 }))
+
+const retiredInvestigationSamples = new Set(['A-10255', 'A-10231'])
 
 const flags = [
   { id: 'FLAG-02', round: 'B2', analyst: 'Analyst D', time: '27 Nov 17:52', reason: 'Authorised test', alerts: ['A-10133', 'A-10141', 'A-10158'], duration: 9 },
@@ -142,7 +174,9 @@ const rounds = [
 
 const deviceTimezone = new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 const initial = {
-  feedback, conflicts, investigations, flags, users, weightVersions, models, activeModel: 'v2', zones, imports, audit, rounds,
+  feedback,
+  conflicts: [wireframeConflict, ...conflicts],
+  investigations, flags, users, weightVersions, models, activeModel: 'v2', zones, imports, audit, rounds,
   preferences: { timezone: deviceTimezone, rows: 25 }, importKeys: [],
 }
 
@@ -167,10 +201,24 @@ export function isInDateRange(value, filters) {
   return (!filters.from || day >= filters.from) && (!filters.to || day <= filters.to)
 }
 
+function includeSamples(records, samples) {
+  const ids = new Set(records.map(({ id }) => id))
+  return [...samples.filter(({ id }) => !ids.has(id)), ...records]
+}
+
 export function useWorkspaceDemo() {
   const [data, setData] = useState(() => {
-    try { return { ...initial, ...JSON.parse(sessionStorage.getItem(storageKey) ?? '{}') } }
-    catch { return initial }
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
+      if (!stored) return initial
+      const openInvestigations = (stored.investigations ?? []).filter(({ id, assignee }) => assignee || !retiredInvestigationSamples.has(id))
+      return {
+        ...initial, ...stored,
+        feedback: includeSamples(stored.feedback ?? initial.feedback, wireframeFeedback),
+        conflicts: includeSamples(stored.conflicts ?? initial.conflicts, [wireframeConflict]),
+        investigations: includeSamples(openInvestigations, investigations),
+      }
+    } catch { return initial }
   })
 
   useEffect(() => {

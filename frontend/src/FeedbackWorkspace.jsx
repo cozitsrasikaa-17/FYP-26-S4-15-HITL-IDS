@@ -1,12 +1,18 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge, Button, Check, DataTable, EmptyState, Facts, Field, Modal, Notice, Pagination, Panel, SelectField, WorkspacePage } from './WorkspaceUI.jsx'
-import { classifications, classificationTone, displayDate, isInDateRange, nowIso, reasonsByClassification, statusHistory, timestamp } from './workspaceDemo.js'
+import { classifications, classificationTone, displayDate, isInDateRange, nowIso, reasonsByClassification, simulatedFeedback, statusHistory, timestamp } from './workspaceDemo.js'
 import DailyBreakdown from './DailyBreakdown.jsx'
 import { classificationSeries, groupByDay } from './dailyBreakdown.js'
 
 const all = (label) => ({ value: '', label })
 const emptyFilter = { classification: '', analyst: '', round: '', from: '', to: '', revisions: true }
+const historyPreviews = {
+  'Saved history': { alert: 'A-10102' },
+  'No previous decisions': { alert: 'A-10255' },
+  'Load failed': { alert: 'A-10102', mode: 'error' },
+  'Simulated record': { alert: simulatedFeedback.alert, records: [simulatedFeedback] },
+}
 const activeAnalysts = (users) => users.filter(({ status, role }) => status === 'Active' && role === 'analyst').map(({ name }) => name)
 
 function DateFields({ values, onChange }) {
@@ -26,7 +32,7 @@ function ReviewBadge({ value }) {
 }
 
 function AlertCell({ alert, signature, onClick }) {
-  return <>{onClick ? <button type="button" className="workspace-text-button" onClick={onClick}>{alert}</button> : alert}<small>{signature}</small></>
+  return <>{onClick ? <button type="button" className="workspace-text-button" onClick={onClick}>{alert}</button> : alert}{signature && <small>{signature}</small>}</>
 }
 
 function FeedbackDialog({ alert, records, initialMode, close, timezone }) {
@@ -59,6 +65,10 @@ export function FeedbackHistory({ data, actor }) {
   const blind = new Set(data.rounds.filter(({ status }) => status === 'Open').map(({ id }) => id))
   const visible = data.feedback.filter((row) => !blind.has(row.round) || row.analyst === actor.name)
     .sort((left, right) => timestamp(right.time) - timestamp(left.time))
+  const filterRounds = new Set([
+    ...data.rounds.filter(({ id }) => id !== 'B5').map(({ id }) => id),
+    ...visible.map(({ round }) => round).filter((round) => round !== 'B5'),
+  ])
   const conflicts = new Set(data.conflicts.filter((row) => !blind.has(row.round) && !row.resolution).map(({ id }) => id))
   const matches = visible.filter((row) =>
     (!filters.classification || row.classification === filters.classification) &&
@@ -79,23 +89,16 @@ export function FeedbackHistory({ data, actor }) {
     setPage(1)
   }
 
-  function openPreview() {
-    setDetail({
-      alert: preview === 'No previous decisions' ? 'A-10255' : 'A-10102',
-      mode: preview === 'Load failed' ? 'error' : 'ready',
-    })
-  }
-
   return (
     <WorkspacePage title="Feedback History" description="Every decision and revision with its analyst and save time."
-      actions={<><SelectField label="History preview" value={preview} onChange={setPreview} options={['Saved history', 'No previous decisions', 'Load failed']} /><Button onClick={openPreview}>Open history</Button></>}>
+      actions={<><SelectField label="History preview" value={preview} onChange={setPreview} options={Object.keys(historyPreviews)} /><Button onClick={() => setDetail(historyPreviews[preview])}>Open history</Button></>}>
       {matches.length > 0 && <Panel title="Decisions per day" description="Counts visible decisions and revisions that match the filters.">
         <DailyBreakdown data={groupByDay(matches, 'classification', classifications)} series={classificationSeries} />
       </Panel>}
       <form className="workspace-filters" onSubmit={(event) => { event.preventDefault(); setFilters(draft); setPage(1) }}>
         <SelectField label="Classification" options={[all('All classifications'), ...classifications]} value={draft.classification} onChange={(value) => update('classification', value)} />
         <SelectField label="Analyst" options={[all('All analysts'), ...new Set(visible.map(({ analyst }) => analyst))]} value={draft.analyst} onChange={(value) => update('analyst', value)} />
-        <SelectField label="Round" options={[all('All rounds'), ...data.rounds.filter(({ id }) => id !== 'B5').map(({ id }) => id)]} value={draft.round} onChange={(value) => update('round', value)} />
+        <SelectField label="Round" options={[all('All rounds'), ...filterRounds]} value={draft.round} onChange={(value) => update('round', value)} />
         <DateFields values={draft} onChange={update} />
         <Check checked={draft.revisions} onChange={(value) => update('revisions', value)}>Show revisions</Check>
         <Button type="submit" kind="primary">Apply</Button>
@@ -113,7 +116,7 @@ export function FeedbackHistory({ data, actor }) {
         <Pagination page={currentPage} total={matches.length} size={size} onChange={setPage} />
         {blind.size > 0 && <p className="workspace-muted">Other reviewers’ {Array.from(blind).join(', ')} decisions stay hidden until their rounds close.</p>}
       </Panel>
-      {detail && <FeedbackDialog alert={detail.alert} records={visible.filter(({ alert }) => alert === detail.alert)} initialMode={detail.mode} timezone={data.preferences.timezone} close={() => setDetail(null)} />}
+      {detail && <FeedbackDialog alert={detail.alert} records={detail.records ?? visible.filter(({ alert }) => alert === detail.alert)} initialMode={detail.mode} timezone={data.preferences.timezone} close={() => setDetail(null)} />}
     </WorkspacePage>
   )
 }
@@ -146,12 +149,11 @@ export function StatusHistory({ data }) {
 
 function InvestigationAssignment({ item, analysts, onAssign }) {
   const [assignee, setAssignee] = useState('')
-  if (item.assignee) return <Badge tone="success">Assigned to {item.assignee}</Badge>
   return <div className="workspace-actions">
     <select className="workspace-inline-select" aria-label={`Analyst for ${item.id}`} value={assignee} onChange={(event) => setAssignee(event.target.value)}>
-      <option value="">Choose analyst</option>{analysts.map((name) => <option key={name}>{name}</option>)}
+      <option value="">Choose analyst</option>{analysts.filter((name) => name !== item.assignee).map((name) => <option key={name}>{name}</option>)}
     </select>
-    <Button disabled={!assignee} onClick={() => onAssign(item, assignee)}>Assign</Button>
+    <Button disabled={!assignee} onClick={() => { onAssign(item, assignee); setAssignee('') }}>{item.assignee ? 'Reassign' : 'Assign'}</Button>
   </div>
 }
 
@@ -237,19 +239,20 @@ export function Conflicts({ data, commit, actor }) {
             { key: 'round', label: 'Round' },
             ...[0, 1].map((i) => ({ key: `review-${i}`, label: `Reviewer ${i + 1}`, render: (row) => <>{row.reviews[i].analyst}<small>{row.reviews[i].classification} · {row.reviews[i].reason}</small></> })),
             { key: 'time', label: 'Detected', render: (row) => displayDate(row.time, data.preferences.timezone) },
-            { key: 'action', label: tab === 'open' ? 'Action' : 'Outcome', render: (row) => row.resolution
-              ? <Link className="workspace-link" to={`/conflicts/${row.id}`}>{row.resolution.classification}</Link>
-              : <Link className="workspace-link" to={`/conflicts/${row.id}`}>Adjudicate</Link> },
+            { key: 'action', label: tab === 'open' ? 'Action' : 'Outcome', render: (row) => (
+              <Link className="workspace-link" to={`/conflicts/${encodeURIComponent(row.id)}`}>{row.resolution?.classification ?? 'Adjudicate'}</Link>
+            ) },
           ]} />
         </Panel>
       )}
       {tab === 'open' && <Panel title="Needs Investigation · assignments" description="Assignments are recorded in the audit trail.">
         <DataTable caption="Alerts awaiting investigation" rows={data.investigations.filter(({ round }) => !blind.has(round))} columns={[
           { key: 'id', label: 'Alert', render: (row) => <AlertCell alert={row.id} signature={row.signature} /> },
-          { key: 'severity', label: 'Original severity' },
-          { key: 'analyst', label: 'Marked by', render: (row) => `${row.analyst} · ${row.round}` },
+          { key: 'analyst', label: 'Classified by' },
           { key: 'note', label: 'Note' },
-          { key: 'assign', label: 'Assign to', render: (row) => <InvestigationAssignment item={row} analysts={activeAnalysts(data.users)} onAssign={assign} /> },
+          { key: 'ageDays', label: 'Age', render: ({ ageDays }) => ageDays == null ? '—' : `${ageDays} d` },
+          { key: 'assignee', label: 'Assigned to', render: ({ assignee }) => assignee ? <Badge tone="success">{assignee}</Badge> : 'Unassigned' },
+          { key: 'assign', label: 'Assignment', render: (row) => <InvestigationAssignment item={row} analysts={activeAnalysts(data.users)} onAssign={assign} /> },
         ]} />
       </Panel>}
     </WorkspacePage>
@@ -260,8 +263,8 @@ export function Adjudication({ data, commit, actor }) {
   const { alertId } = useParams()
   const navigate = useNavigate()
   const conflict = data.conflicts.find(({ id }) => id === alertId)
-  const [classification, setClassification] = useState('')
-  const [reason, setReason] = useState('')
+  const [classification, setClassification] = useState(conflict?.exampleDecision?.classification ?? '')
+  const [reason, setReason] = useState(conflict?.exampleDecision?.reason ?? '')
   const [note, setNote] = useState('')
   const [assign, setAssign] = useState(false)
   const [assignee, setAssignee] = useState('')
@@ -301,7 +304,7 @@ export function Adjudication({ data, commit, actor }) {
       actions={<Link className="workspace-link" to="/conflicts">Back to Conflicts</Link>}>
       <div className="workspace-review-grid">
         <div className="workspace-stack">
-          <div className="workspace-split">{conflict.reviews.map((review) => <Panel key={review.analyst} title={review.analyst} description={`Independent review · ${review.time}`}
+          <div className="workspace-split">{conflict.reviews.map((review) => <Panel key={review.analyst} title={review.analyst} description={`${review.type ?? 'Independent review'} · ${review.time}`}
             action={<ReviewBadge value={review.classification} />}>
             <Facts items={[[ 'Reason code', review.reason ], [ 'Analyst confidence', review.confidence ], [ 'Notes', review.note ]]} />
           </Panel>)}</div>

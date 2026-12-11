@@ -1,309 +1,119 @@
 import { useEffect, useState } from 'react'
-import {
-  Hexagon,
-  Check,
-  Eye,
-  EyeOff,
-  AlertTriangle,
-  Lock,
-  Info,
-} from 'lucide-react'
+import { AlertTriangle, Eye, EyeOff, Lock } from 'lucide-react'
 import './Login.css'
+
+const attemptLimit = 5
+const lockMinutes = 15
+const lockSeconds = lockMinutes * 60
 
 export default function Login() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [loginStatus, setLoginStatus] = useState('normal')
   const [failedAttempts, setFailedAttempts] = useState(0)
-  const [lockUntil, setLockUntil] = useState(null)
+  const [lockUntil, setLockUntil] = useState(0)
   const [remainingSeconds, setRemainingSeconds] = useState(0)
+  const isLocked = lockUntil > 0
+  const hasError = failedAttempts > 0 && !isLocked
+  const countdown = `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, '0')}`
 
-  const isLocked = loginStatus === 'locked'
   useEffect(() => {
-    if (!isLocked || !lockUntil) return
-  
-    function updateCountdown() {
-      const remaining = Math.max(
-        0,
-        Math.ceil((lockUntil - Date.now()) / 1000)
-      )
-  
+    if (!lockUntil) return
+
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((lockUntil - Date.now()) / 1000))
       setRemainingSeconds(remaining)
-  
       if (remaining === 0) {
-        setLoginStatus('normal')
         setFailedAttempts(0)
-        setLockUntil(null)
-        setPassword('')
+        setLockUntil(0)
       }
-    }
-  
-    updateCountdown()
-  
-    const timer = setInterval(updateCountdown, 1000)
-  
-    return () => clearInterval(timer)
-  }, [isLocked, lockUntil])
-  const minutes = Math.floor(remainingSeconds / 60)
-  const seconds = remainingSeconds % 60
-
-useEffect(() => {
-  if (loginStatus !== 'locked') return
-
-  if (remainingSeconds <= 0) {
-    setLoginStatus('normal')
-    setFailedAttempts(0)
-    setPassword('')
-    return
-  }
-
-  const timer = setTimeout(() => {
-    setRemainingSeconds((previous) => previous - 1)
-  }, 1000)
-
-  return () => clearTimeout(timer)
-}, [loginStatus, remainingSeconds])
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [lockUntil])
 
   function handleSubmit(event) {
     event.preventDefault()
-
     if (isLocked) return
 
-    // Frontend demonstration only.
-    // Real credential verification must be handled by the backend.
+    // The prototype demonstrates failed sign-in and lockout with local state.
     const nextAttempts = failedAttempts + 1
     setFailedAttempts(nextAttempts)
-
-    if (nextAttempts >= 5) {
-      setUsername('analyst_e')
-      setLockUntil(Date.now() + 15 * 60 * 1000)
-      setRemainingSeconds(15 * 60)
-      setLoginStatus('locked')
-    } else {
-      setUsername(username || 'analyst_a')
-      setLoginStatus('error')
+    if (nextAttempts >= attemptLimit) {
+      setPassword('')
+      setShowPassword(false)
+      setLockUntil(Date.now() + lockSeconds * 1000)
+      setRemainingSeconds(lockSeconds)
     }
   }
 
   function resetDemo() {
     setUsername('')
     setPassword('')
-    setFailedAttempts(0)
-    setLoginStatus('normal')
     setShowPassword(false)
-    setLockUntil(null)
+    setFailedAttempts(0)
+    setLockUntil(0)
     setRemainingSeconds(0)
   }
 
   return (
-    <main className="login-page">
-      {/* Left information panel */}
-      <section className="login-left">
-        <div className="login-brand">
-          <Hexagon aria-hidden="true" />
-          <span>HITL IDS</span>
-        </div>
+    <div className="login-page">
+      <div className="login-topbar" aria-hidden="true" />
+      <main className="login-content">
+        <h1 className="login-brand">
+          <span className="triagekite-mark" aria-hidden="true" />
+          <span>Triage<span className="login-brand-accent">Kite</span></span>
+        </h1>
+        <p className="login-product">Human-in-the-Loop Intrusion Detection Dashboard</p>
 
-        {/* Dashboard illustration */}
-        <div className="login-illustration" aria-hidden="true">
-          <div className="illustration-top">
-            <div className="illustration-line" />
-            <div className="illustration-pill" />
-          </div>
-
-          {[
-            { color: '#f15b70', width: '65%' },
-            { color: '#f5b942', width: '48%' },
-            { color: '#52a8f5', width: '55%' },
-            { color: '#20c997', width: '40%' },
-          ].map((item, index) => (
-            <div className="illustration-row" key={index}>
-              <span
-                className="illustration-dot"
-                style={{ background: item.color }}
-              />
-              <div
-                className="illustration-bar"
-                style={{ width: item.width }}
-              />
-            </div>
-          ))}
-
-          <div className="illustration-shortcuts">
-            <div className="illustration-shortcut">—　 Alerts</div>
-            <div className="illustration-shortcut">—　 Unreviewed</div>
-            <div className="illustration-shortcut">—　 Model</div>
-          </div>
-        </div>
-
-        <div className="login-intro">
-          <h1>
-            Review IDS alerts with your team's judgement built in.
-          </h1>
-
-          <p>
-            Suricata alerts, analyst feedback and explainable priority
-            in one place.
-          </p>
-
-          <ul className="login-features">
-            <li>
-              <Check />
-              Prioritised alert queue with original severity kept
-            </li>
-            <li>
-              <Check />
-              Structured feedback: classification, reason, confidence
-            </li>
-            <li>
-              <Check />
-              "Why This Priority?" explanation for every score
-            </li>
-            <li>
-              <Check />
-              Stable layout — the queue reorders only on Refresh
-            </li>
-          </ul>
-        </div>
-
-        <footer className="login-footer">
-          FYP-26-S4-15 Prototype · Suricata alerts imported from
-          CIC-IDS2017 captures
-        </footer>
-      </section>
-
-      {/* Right login panel */}
-      <section className="login-right">
-        <div className="login-card">
-          <h2>Sign in</h2>
-          <p className="login-subtitle">
-            Access the alert queue and analyst review tools.
-          </p>
-
-          {loginStatus === 'error' && (
-            <div className="login-alert" role="alert">
-              <AlertTriangle />
-              <div>
-                <strong>Incorrect username or password</strong>
-                <p>
-                  Check your details and try again. After 5 failed
-                  attempts the account is locked for 15 minutes.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {loginStatus === 'locked' && (
-            <div className="login-alert" role="alert">
-              <Lock />
-              <div>
-                <strong>Account locked for 15 minutes</strong>
-                <p>
-                   5 failed sign-ins in a row. You can try again in{' '}
-                   {Math.floor(remainingSeconds / 60)}:
-                   {String(remainingSeconds % 60).padStart(2, '0')}.
-                   The lockout is recorded in the audit trail.
-                </p>
-              </div>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit}>
-            <div className="login-field">
-              <label htmlFor="login-username">Username</label>
-              <input
-                id="login-username"
-                className="login-input"
-                type="text"
-                placeholder="Enter your username"
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                autoComplete="username"
-                required
-                disabled={isLocked}
-              />
-            </div>
-
-            <div className="login-field">
-              <label htmlFor="login-password">Password</label>
-
-              <div className="login-input-wrap">
-                <input
-                  id="login-password"
-                  className="login-input login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="Enter your password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="current-password"
-                  minLength={12}
-                  required
-                  disabled={isLocked}
-                />
-
-                <button
-                  type="button"
-                  className="login-password-toggle"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  disabled={isLocked}
-                >
-                  {showPassword ? <EyeOff /> : <Eye />}
-                </button>
-              </div>
-
-              <p className="login-hint">Minimum 12 characters</p>
-            </div>
-
-            <button
-              type="submit"
-              className="login-submit"
-              disabled={isLocked}
-            >
-              Sign in
-            </button>
-          </form>
-
-          <p className="login-forgot">
-            Forgot password? Contact your System Administrator.
-          </p>
-
-          <div className="login-pdpa">
-            <Info />
+        <section className="login-card" aria-labelledby="sign-in-heading">
+          <h2 id="sign-in-heading">Sign in</h2>
+          {hasError && <div className="login-alert login-alert-error" role="alert">
+            <AlertTriangle size={17} aria-hidden="true" />
+            <span>Incorrect username or password.</span>
+          </div>}
+          {isLocked && <div className="login-alert login-alert-locked" role="alert">
+            <Lock size={17} aria-hidden="true" />
             <div>
-              <strong>Personal data notice (PDPA)</strong>
-              <p>
-                We hold your name, username, role and the reviews you
-                record — used only for alert review, feedback and
-                prioritisation. Sessions end after 30 min idle.
-              </p>
+              <p>Account locked after {attemptLimit} failed sign-ins.</p>
+              <p>Try again in <span role="timer" aria-label="Time until sign-in is available">{countdown}</span>.</p>
             </div>
-          </div>
+          </div>}
 
-          {/* Demo controls for testing the three Figma states */}
-          {loginStatus !== 'normal' && (
-            <button
-              type="button"
-              onClick={resetDemo}
-              style={{
-                marginTop: '14px',
-                width: '100%',
-                border: '1px solid #d7e0ec',
-                borderRadius: '6px',
-                padding: '9px',
-                background: '#ffffff',
-                color: '#475569',
-                fontSize: '10px',
-                cursor: 'pointer',
-              }}
-            >
-              Reset Demo Login
-            </button>
-          )}
-        </div>
-      </section>
-    </main>
+          <form className="login-form" onSubmit={handleSubmit}>
+            <fieldset disabled={isLocked}>
+              <div className="login-field">
+                <label htmlFor="login-username">Username</label>
+                <input id="login-username" type="text" placeholder="Enter your username"
+                  value={username} onChange={(event) => setUsername(event.target.value)}
+                  autoComplete="username" required />
+              </div>
+              <div className="login-field">
+                <label htmlFor="login-password">Password</label>
+                <div className="login-password-wrap">
+                  <input id="login-password" type={showPassword ? 'text' : 'password'} placeholder="Enter your password"
+                    value={password} onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="current-password" minLength={12} required />
+                  <button className="login-password-toggle" type="button" onClick={() => setShowPassword((visible) => !visible)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                    {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+                  </button>
+                </div>
+              </div>
+              <button className="login-submit" type="submit">Sign in</button>
+            </fieldset>
+          </form>
+          {hasError && <p className="login-help">{attemptLimit} failed attempts lock the account for {lockMinutes} minutes.</p>}
+          {isLocked && <p className="login-help">Need help? Contact the System Admin.</p>}
+        </section>
+
+        <p className="login-notice"><Lock size={13} aria-hidden="true" /> Authorised users only. Sign-in attempts and review decisions are recorded in the audit trail.</p>
+        {failedAttempts > 0 && <button className="login-reset" type="button" onClick={resetDemo}>Reset demo login</button>}
+      </main>
+
+      <footer className="login-footer">
+        Personal data notice (PDPA). The system stores your username, role and review decisions for audit.
+        Your session ends after 30 minutes of inactivity. <span>v1.0 · © 2026 FYP-26-S4-15</span>
+      </footer>
+    </div>
   )
 }
-

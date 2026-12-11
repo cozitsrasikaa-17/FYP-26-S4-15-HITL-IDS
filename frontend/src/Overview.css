@@ -55,22 +55,22 @@
   letter-spacing: -.02em;
 }
 
-.overview-kite {
+.triagekite-mark {
   position: relative;
   flex: 0 0 22px;
   width: 22px;
   height: 24px;
 }
 
-.overview-kite::before, .overview-kite::after {
+.triagekite-mark::before, .triagekite-mark::after {
   position: absolute;
   inset: 0;
   background: currentColor;
   content: '';
 }
 
-.overview-kite::before { clip-path: polygon(31% 16%, 74% 0, 100% 39%, 43% 74%); }
-.overview-kite::after { clip-path: polygon(46% 67%, 51% 70%, 27% 90%, 2% 100%, 0 96%, 25% 85%); }
+.triagekite-mark::before { clip-path: polygon(31% 16%, 74% 0, 100% 39%, 43% 74%); }
+.triagekite-mark::after { clip-path: polygon(46% 67%, 51% 70%, 27% 90%, 2% 100%, 0 96%, 25% 85%); }
 
 .overview-nav-item {
   display: flex;
