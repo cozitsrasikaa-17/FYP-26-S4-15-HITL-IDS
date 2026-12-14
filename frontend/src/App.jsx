@@ -3,7 +3,7 @@ import { ChevronDown, LockKeyhole, Search } from 'lucide-react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Evaluation from './Evaluation.jsx'
 import { MyProfile, Preferences, SystemStates, WorkspaceAccessDenied } from './AccountWorkspace.jsx'
-import { liveFeedbackPath, liveImportPath, liveOverviewPath, liveQueuePath, liveReportPath, maxAlertSearchLength, requestAlertApi, signInPath } from './alertApi.js'
+import { liveOnly, liveFeedbackPath, liveImportPath, liveOverviewPath, liveQueuePath, liveReportPath, maxAlertSearchLength, requestAlertApi, signInPath } from './alertApi.js'
 import { downloadEvaluationDemo, evaluationDemoBatches } from './evaluationDemo.js'
 import { emptyOverview, overviewAllDemo, overviewSamples } from './overviewDemo.js'
 import overviewResponseExample from './overview-proposed.json'
@@ -21,6 +21,14 @@ const analyticsPages = () => import('./AnalyticsWorkspace.jsx')
 const adminConfigPages = () => import('./AdminConfiguration.jsx')
 const adminDataPages = () => import('./AdminData.jsx')
 const liveAlertPages = () => import('./LiveAlertWorkspace.jsx')
+const dashboardPages = () => import('./LiveDashboard.jsx')
+const LiveAnalytics = lazyPage(dashboardPages, 'LiveAnalytics')
+const LiveStatusHistory = lazyPage(dashboardPages, 'LiveStatusHistory')
+const LiveConflicts = lazyPage(dashboardPages, 'LiveConflicts')
+const LiveAuditLog = lazyPage(dashboardPages, 'LiveAuditLog')
+const LivePreferences = lazyPage(dashboardPages, 'LivePreferences')
+const LiveUsers = lazyPage(dashboardPages, 'LiveUsers')
+const LiveProfile = lazyPage(dashboardPages, 'LiveProfile')
 const liveReviewPages = () => import('./LiveReviewWorkspace.jsx')
 const Overview = lazy(() => import('./Overview.jsx'))
 const Login = lazy(() => import('./Login.jsx'))
@@ -74,21 +82,24 @@ const reportPermission = ['lead', 'admin']
 const adminPermission = ['admin']
 
 const liveNav = {
+  '/analytics': '/analytics?source=live', '/status-history': '/status-history?source=live',
+  '/conflicts': '/conflicts?source=live', '/admin/audit-log': '/admin/audit-log?source=live',
+  '/profile': '/profile?source=live', '/preferences': '/preferences?source=live', '/admin/users': '/admin/users?source=live',
   '/': liveOverviewPath, '/queue': liveQueuePath(), '/feedback-history': liveFeedbackPath(),
   '/reports/round-quality': liveReportPath, '/admin/imports': liveImportPath,
 }
 
 function NavigationLinks({ items, live }) {
   return items.map(([to, label]) => <NavLink key={to} to={live ? liveNav[to] ?? to : to} end={to === '/'} className="overview-nav-item">
-    {label}
+    {live && to === '/reports/round-quality' ? 'Review report' : label}
   </NavLink>)
 }
 
 function DashboardNavigation({ path, account }) {
   const navigate = useNavigate()
   const groups = !account ? navGroups : navGroups.map(([label, items]) => [label, items.filter(([to]) => {
-    if (to === '/admin/imports') return account.role === 'admin'
-    if (to === '/reports/round-quality') return reportPermission.includes(account.role)
+    if (to.startsWith('/admin/')) return Object.hasOwn(liveNav, to) && account.role === 'admin'
+    if (to === '/reports/round-quality' || to === '/conflicts') return reportPermission.includes(account.role)
     return Object.hasOwn(liveNav, to)
   })]).filter(([, items]) => items.length)
   const selected = path.startsWith('/details/') ? '/queue' :
@@ -109,7 +120,7 @@ function DashboardNavigation({ path, account }) {
         navigate(account ? liveNav[to] ?? to : to)
       }}>
         {groups.map(([label, group]) => (
-          <optgroup label={label} key={label}>{group.map(([to, name]) => <option value={to} key={to}>{name}</option>)}</optgroup>
+          <optgroup label={label} key={label}>{group.map(([to, name]) => <option value={to} key={to}>{account && to === '/reports/round-quality' ? 'Review report' : name}</option>)}</optgroup>
         ))}
       </select>
     </nav>
@@ -138,7 +149,7 @@ export default function App() {
   const navigate = useNavigate()
   const path = pathname.replace(/\/$/, '') || '/'
   const source = new URLSearchParams(search).get('source')
-  const liveSource = source === 'live' && (Object.hasOwn(liveNav, path) || path === '/admin/imports/upload')
+  const liveSource = (liveOnly || source === 'live') && (Object.hasOwn(liveNav, path) || path === '/admin/imports/upload')
   const isLive = liveSource || path.startsWith('/details/')
   const session = useAlertRequest('/auth/me', isLive ? locationKey : null)
   const account = isLive ? session.data : null
@@ -212,6 +223,7 @@ export default function App() {
   if (isLogin) {
     return <Suspense fallback={<p className="workspace-page" role="status">Loading page…</p>}><Login key={source === 'sample' ? 'sample' : 'live'} /></Suspense>
   }
+  if ((liveOnly || source === 'live') && !isLive) return <Navigate to={liveOverviewPath} replace />
   if (isLive && !account) {
     if (session.error?.status === 401) return <Navigate to={signInPath(pathname + search)} replace />
     return <WorkspacePage title="Live workspace"><LiveRequestState request={session} /></WorkspacePage>
@@ -261,25 +273,25 @@ export default function App() {
             <Route path="/override-refusals" element={<OverrideRefusals />} />
             <Route path="/evaluation" element={page(Evaluation, leadPermission, { batches: evaluationDemoBatches, onExport: downloadEvaluationDemo })} />
             <Route path="/feedback-history" element={liveSource ? livePage(LiveFeedbackHistory) : page(FeedbackHistory)} />
-            <Route path="/status-history" element={page(StatusHistory)} />
-            <Route path="/conflicts" element={page(Conflicts, leadPermission)} />
+            <Route path="/status-history" element={liveSource ? livePage(LiveStatusHistory) : page(StatusHistory)} />
+            <Route path="/conflicts" element={liveSource ? livePage(LiveConflicts, reportPermission) : page(Conflicts, leadPermission)} />
             <Route path="/conflicts/:alertId" element={page(Adjudication, leadPermission)} />
-            <Route path="/analytics" element={page(Analytics)} />
+            <Route path="/analytics" element={liveSource ? livePage(LiveAnalytics) : page(Analytics)} />
             <Route path="/analytics/before-after" element={page(AnalyticsBeforeAfter, leadPermission)} />
             <Route path="/reports/round-quality" element={liveSource ? livePage(LiveReviewReport, reportPermission) : page(RoundQualityReport, reportPermission)} />
             <Route path="/ml-insights" element={page(MlInsights, leadPermission)} />
             <Route path="/audit-log" element={page(AuditLog, leadPermission)} />
-            <Route path="/admin/users" element={page(UsersRoles, adminPermission)} />
+            <Route path="/admin/users" element={liveSource ? livePage(LiveUsers, adminPermission) : page(UsersRoles, adminPermission)} />
             <Route path="/admin/weights" element={page(ScoringWeights, adminPermission)} />
             <Route path="/admin/models" element={page(ModelVersions, adminPermission)} />
             <Route path="/admin/models/candidate" element={page(CandidateActivation, adminPermission)} />
             <Route path="/admin/network-zones" element={page(NetworkZones, adminPermission)} />
             <Route path="/admin/imports" element={liveSource ? livePage(LiveImport, adminPermission) : page(DataImport, adminPermission, { key: 'import' })} />
             <Route path="/admin/imports/upload" element={liveSource ? livePage(LiveImport, adminPermission) : page(DataImport, adminPermission, { uploadByDefault: true, key: 'upload' })} />
-            <Route path="/admin/audit-log" element={page(AuditLog, adminPermission)} />
+            <Route path="/admin/audit-log" element={liveSource ? livePage(LiveAuditLog, adminPermission) : page(AuditLog, adminPermission)} />
             <Route path="/admin/rounds" element={page(ReviewRounds, adminPermission)} />
-            <Route path="/preferences" element={page(Preferences)} />
-            <Route path="/profile" element={page(MyProfile)} />
+            <Route path="/preferences" element={liveSource ? livePage(LivePreferences) : page(Preferences)} />
+            <Route path="/profile" element={liveSource ? livePage(LiveProfile) : page(MyProfile)} />
             <Route path="/system-states" element={page(SystemStates)} />
             <Route path="*" element={overview} />
           </Routes>

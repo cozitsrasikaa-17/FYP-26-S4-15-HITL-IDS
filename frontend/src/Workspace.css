@@ -223,6 +223,8 @@
   .workspace-mobile-nav select { max-width: 40vw; border: 1px solid #577394; border-radius: 6px; background: #1c3254; color: #fff; padding: 5px; font-size: 13px; }
   .workspace-role-control .overview-identity small { display: none; }
   .workspace-table { min-width: 440px; }
+  .live-analytics-grid .workspace-table { min-width: 0; }
+  .live-analytics-grid .workspace-table :is(th, td) { padding-inline: 4px; }
 }
 
 @media (max-width: 485px) {

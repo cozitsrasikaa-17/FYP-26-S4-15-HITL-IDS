@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { alertDetailPath, liveImportPath, liveOverviewPath, liveQueuePath, maxAlertSearchLength, requestAlertApi } from './alertApi.js'
+import { alertDetailPath, liveImportPath, liveOverviewPath, liveQueuePath, liveOnly, maxAlertSearchLength, queueFilters, requestAlertApi } from './alertApi.js'
 import Overview from './Overview.jsx'
 import { Badge, Button, DataTable, Facts, Field, Notice, Panel, Stats, WorkspacePage } from './WorkspaceUI.jsx'
 import { useAlertRequest } from './useAlertRequest.js'
@@ -16,35 +16,48 @@ const resultMetrics = [
 export function LiveAlertQueue({ account }) {
   const [params] = useSearchParams()
   const q = (params.get('q') ?? '').trim().slice(0, maxAlertSearchLength)
-  const request = useAlertRequest(q ? `/alerts?${new URLSearchParams({ q })}` : '/alerts')
+  const filters = queueFilters(params)
+  const { before, ...scope } = filters
+  const request = useAlertRequest(`/alerts?${new URLSearchParams({ ...filters, q })}`)
   const navigate = useNavigate()
 
   function search(event) {
     event.preventDefault()
     const next = new FormData(event.currentTarget).get('q').trim()
     if (next === q) request.retry()
-    else navigate(liveQueuePath(next))
+    else navigate(liveQueuePath(next, scope))
   }
 
   return <WorkspacePage title="Alert Queue" description="Live Suricata alerts imported into PostgreSQL."
-    actions={<>{account.role === 'admin' && <Link to={liveImportPath} className="workspace-link-button">Import EVE JSON</Link>}<Link to="/queue" className="workspace-link">Sample queue</Link></>}>
+    actions={<>{account.role === 'admin' && <Link to={liveImportPath} className="workspace-link-button">Import EVE JSON</Link>}{!liveOnly && <Link to="/queue" className="workspace-link">Sample queue</Link>}</>}>
     <form className="workspace-filters" onSubmit={search} key={q}>
       <Field label="Search live alerts"><input name="q" type="search" defaultValue={q} maxLength={maxAlertSearchLength} placeholder="Alert ID, IP or signature" /></Field>
       <Button kind="primary" type="submit">Search</Button>
-      {q && <Link className="workspace-link" to={liveQueuePath()}>Clear search</Link>}
+      {q && <Link className="workspace-link" to={liveQueuePath('', scope)}>Clear search</Link>}
     </form>
+    {Object.keys(scope).length > 0 && <div className="workspace-actions">
+      {Object.entries(scope).map(([key, value]) => <Badge key={key}>
+        {key === 'reviewStatus' ? 'Review status' : key} · {key === 'hour' && Number.isFinite(new Date(Number(value) * 1000).getTime())
+          ? new Date(Number(value) * 1000).toISOString().slice(0, 13).replace('T', ' ') + ':00 UTC' : value}
+      </Badge>)}
+      <Link className="workspace-link" to={liveQueuePath(q)}>Clear filters</Link>
+    </div>}
     <LiveRequestState request={request}>
       <Panel title={q ? 'Search results' : 'Latest imported alerts'} description="Up to 100 matches are shown, newest import first."
         action={<Button onClick={request.retry}>Refresh</Button>}>
         <DataTable rows={request.data?.alerts ?? []} caption="Live alerts" empty={q ? 'No alerts match this search.' : 'No alerts have been imported.'} columns={[
-          { key: 'id', label: 'Alert ID', render: ({ id }) => <Link className="workspace-link" to={alertDetailPath(id, q)}>#{id}</Link> },
-          { key: 'signature', label: 'Signature', render: (row) => <Link className="workspace-link" to={alertDetailPath(row.id, q)}>{row.signature}</Link> },
+          { key: 'id', label: 'Alert ID', render: ({ id }) => <Link className="workspace-link" to={alertDetailPath(id, q, filters)}>#{id}</Link> },
+          { key: 'signature', label: 'Signature', render: (row) => <Link className="workspace-link" to={alertDetailPath(row.id, q, filters)}>{row.signature}</Link> },
           { key: 'event_timestamp', label: 'Event time', render: ({ event_timestamp }) => event_timestamp || '—' },
           { key: 'src_ip', label: 'Source IP', render: ({ src_ip }) => src_ip || '—' },
           { key: 'dest_ip', label: 'Destination IP', render: ({ dest_ip }) => dest_ip || '—' },
           { key: 'original_severity', label: 'Original severity', render: ({ original_severity }) => severityLabels[original_severity] ?? original_severity ?? '—' },
           { key: 'reviewed', label: 'Review status', render: ({ reviewed }) => <Badge tone={reviewed ? 'success' : 'neutral'}>{reviewed ? 'Reviewed' : 'Unreviewed'}</Badge> },
         ]} />
+        <div className="workspace-actions live-import-links">
+          {before && <Link className="workspace-link" to={liveQueuePath(q, scope)}>Newest matches</Link>}
+          {request.data?.next_before && <Link className="workspace-link-button" to={liveQueuePath(q, { ...scope, before: request.data.next_before })}>Older matches</Link>}
+        </div>
       </Panel>
     </LiveRequestState>
   </WorkspacePage>
@@ -57,7 +70,7 @@ export function LiveAlertDetails() {
   const alert = request.data
 
   return <WorkspacePage title={`Alert Details · #${alertId}`} description="Original fields from the imported Suricata event."
-    actions={<Link className="workspace-link-button" to={liveQueuePath(params.get('q') ?? '')}>Back to live queue</Link>}>
+    actions={<Link className="workspace-link-button" to={liveQueuePath(params.get('q') ?? '', queueFilters(params))}>Back to live queue</Link>}>
     <LiveRequestState request={request}>
       {alert && <>
         <Panel title={alert.signature}>
@@ -102,7 +115,7 @@ export function LiveImport() {
   }
 
   return <WorkspacePage title="Data Import" description="Upload a UTF-8, line-delimited Suricata EVE file to the live database."
-    actions={<Link to="/admin/imports" className="workspace-link">Sample imports</Link>}>
+    actions={!liveOnly && <Link to="/admin/imports" className="workspace-link">Sample imports</Link>}>
     <Panel title="Import Suricata EVE JSON">
       <form className="workspace-form" onSubmit={upload}>
         <Field label="EVE JSON file" hint="Up to 5 MiB · JSON, JSONL or NDJSON">
@@ -125,7 +138,9 @@ export function LiveImport() {
 }
 
 export function LiveOverview({ previewControl }) {
+  const navigate = useNavigate()
   const request = useAlertRequest('/stats/overview')
-  if (request.data) return <Overview data={request.data} range="all" previewControl={previewControl} live />
+  if (request.data) return <Overview data={request.data} range="all" previewControl={liveOnly ? <Badge tone="success">Live database</Badge> : previewControl}
+    onOpenQueue={(filters) => navigate(liveQueuePath('', filters))} live />
   return <WorkspacePage title="Overview" actions={previewControl}><LiveRequestState request={request} /></WorkspacePage>
 }

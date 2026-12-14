@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { alertDetailPath } from './alertApi.js'
 import { ListFilter } from 'lucide-react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import './Overview.css'
@@ -186,6 +189,41 @@ function AlertVolume({ series, ticks }) {
   )
 }
 
+function LiveVolume({ hours, missing, open }) {
+  const [choice, select] = useState(null)
+  if (!hours.length) return <p className="overview-muted">No alerts have a usable event time with a UTC offset.</p>
+  const counts = hours.map((row) => row.count)
+  const middle = median(counts)
+  const threshold = middle + 3 * median(counts.map((count) => Math.abs(count - middle)))
+  const points = hours.map(({ hour, count }) => ({ hour, time: hour * 1000, count, outlier: count > threshold }))
+  const selected = points.find((point) => point.hour === choice) ?? points.at(-1)
+  return <>
+    <div className="overview-volume-chart">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={points} aria-label="Alerts per active capture hour" onClick={(state) => {
+          const point = points[state?.activeTooltipIndex]
+          if (point) select(point.hour)
+        }}>
+          <CartesianGrid vertical={false} stroke="var(--ov-border)" strokeDasharray="3 3" />
+          <XAxis dataKey="time" tickFormatter={(time) => captureDay.format(time) + ' ' + captureHour.format(time)} fontSize={11} minTickGap={30} />
+          <YAxis allowDecimals={false} domain={[0, 'dataMax']} width={36} fontSize={11} />
+          <Tooltip content={<VolumeTooltip />} />
+          <Bar dataKey="count" maxBarSize={48} isAnimationActive={false} cursor="pointer"
+            shape={({ x, y, width, height, payload }) => <rect x={x} y={y} width={width} height={height} rx={2}
+              fill={payload.outlier ? 'var(--ov-red)' : 'var(--ov-blue)'} opacity={payload.hour === selected.hour ? 1 : 0.65} />} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+    <div className="workspace-actions">
+      <select className="overview-queue-link" aria-label="Capture hour" value={selected.hour} onChange={(event) => select(Number(event.target.value))}>
+        {points.map(({ hour, time, count }) => <option key={hour} value={hour}>{new Date(time).toISOString().slice(0, 13).replace('T', ' ')}:00 UTC · {count}</option>)}
+      </select>
+      <button type="button" className="overview-queue-link" onClick={() => open({ hour: selected.hour })}>View alerts in this interval</button>
+      <span className="overview-muted">Outliers above {threshold} · {missing} without a usable time</span>
+    </div>
+  </>
+}
+
 function ReviewActivity({ activity }) {
   if (!activity.length) return <p className="overview-muted overview-table-message">No reviews saved in this range.</p>
 
@@ -195,7 +233,7 @@ function ReviewActivity({ activity }) {
         <BarChart data={activity} margin={{ top: 8, right: 4, left: -12, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke="#e4ebf3" strokeDasharray="3 3" />
           <XAxis dataKey="date" tickFormatter={(date) => reviewDay.format(new Date(date))} tickLine={false} axisLine={false} fontSize={11} tickMargin={9} />
-          <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} width={43} />
+          <YAxis allowDecimals={false} domain={[0, 'dataMax']} tickLine={false} axisLine={false} fontSize={11} width={43} />
           <Tooltip cursor={{ fill: '#edf3fa' }} labelFormatter={(date) => reviewDay.format(new Date(date))} />
           <Bar dataKey="count" name="Reviews saved" fill="#1461df" radius={[5, 5, 0, 0]} maxBarSize={36} isAnimationActive={false} />
         </BarChart>
@@ -210,7 +248,7 @@ function addressWithPort(ip, port) {
   return `${ip.includes(':') ? `[${ip}]` : ip}:${port}`
 }
 
-function LatestAlerts({ alerts }) {
+function LatestAlerts({ alerts, live }) {
   if (!alerts.length) {
     return <p className="overview-muted overview-table-message">No unreviewed severity-1 alerts in this range.</p>
   }
@@ -221,8 +259,8 @@ function LatestAlerts({ alerts }) {
         <tbody>
           {alerts.map(({ id, event_timestamp, signature, src_ip, src_port, dest_ip, dest_port }) => (
             <tr key={id}>
-              <td>{event_timestamp ? alertTime.format(new Date(event_timestamp)) : '—'}</td>
-              <td>{signature}</td>
+              <td>{event_timestamp && Number.isFinite(Date.parse(event_timestamp)) ? alertTime.format(new Date(event_timestamp)) : '—'}</td>
+              <td>{live ? <Link className="workspace-link" to={alertDetailPath(id)}>{signature}</Link> : signature}</td>
               <td>{addressWithPort(src_ip, src_port)} → {addressWithPort(dest_ip, dest_port)}</td>
               <td><span className="overview-status-tag">Unreviewed</span></td>
             </tr>
@@ -234,6 +272,7 @@ function LatestAlerts({ alerts }) {
 }
 
 export default function Overview({ data, range, onRangeChange, onOpenQueue, demoCharts, previewControl, live = false }) {
+  const topSignatures = live ? data.top_signatures.map((row) => ({ ...row, id: row.label })) : demoCharts?.topSignatures
   const reviewCounts = data.review_status_counts ?? {}
   const reviewRows = statuses
     .map((status) => ({ ...status, key: status.id.replace('-', '_') }))
@@ -277,6 +316,9 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue, demo
 
       {total ? (
         <>
+          {live && <Panel title="Alert Volume Over Time" description="Latest 168 hours with alerts, in capture order (UTC). Red bars exceed the median by more than three median absolute deviations.">
+            <LiveVolume hours={data.hourly} missing={data.missing_time} open={onOpenQueue} />
+          </Panel>}
           {demoCharts && <Panel
             title="Alert Volume Over Time"
             description="Alerts per hour across replayed capture days. Outliers exceed the median by more than three median absolute deviations."
@@ -284,30 +326,30 @@ export default function Overview({ data, range, onRangeChange, onOpenQueue, demo
           >
             <AlertVolume series={demoCharts.alertVolume} ticks={demoCharts.volumeTicks} />
           </Panel>}
-          <div className="overview-distributions" data-signatures={Boolean(demoCharts)} data-live={live} data-has-reviews={reviewRows.length > 0}>
+          <div className="overview-distributions" data-signatures={Boolean(topSignatures)} data-live={live} data-has-reviews={reviewRows.length > 0}>
             <Panel title="By original severity">
-              <DistributionDonut rows={severityRows} value={number.format(total)} caption="alerts" onSelect={queueAction('severity')} />
+              <DistributionDonut rows={severityRows} value={number.format(total)} caption={total === 1 ? 'alert' : 'alerts'} onSelect={queueAction('severity')} />
             </Panel>
             <Panel title="By category">
               <BarRows rows={data.category_counts.map(({ category, count }) => ({ id: category, label: category, count, color: 'var(--ov-blue)' }))} onSelect={queueAction('category')} />
             </Panel>
-            {demoCharts && <Panel title="Top signatures">
-              <BarRows rows={demoCharts.topSignatures.map((row) => ({ ...row, color: 'var(--ov-sky)' }))} />
+            {topSignatures && <Panel title="Top signatures">
+              <BarRows onSelect={queueAction('signature')} rows={topSignatures.map((row) => ({ ...row, color: 'var(--ov-sky)' }))} />
             </Panel>}
             {reviewRows.length > 0 && <Panel title="By review status">
               <DistributionDonut rows={reviewRows} value={`${Math.round((reviewed / total) * 100)}%`} caption="reviewed" onSelect={queueAction('reviewStatus')} />
             </Panel>}
           </div>
 
-          {!live && <div className="overview-activity-grid">
-            <Panel title="Review activity" description="Reviews saved per day · last 7 days">
+          {data.reviews_per_day && <div className="overview-activity-grid">
+            <Panel title="Review activity" description={live ? 'Visible saves including revisions · last 7 days (UTC)' : 'Reviews saved per day · last 7 days'}>
               <ReviewActivity activity={data.reviews_per_day} />
             </Panel>
             <Panel
               title="Latest unreviewed severity-1 alerts"
               action={onOpenQueue && <button className="overview-queue-link" type="button" onClick={() => onOpenQueue({ severity: 1, reviewStatus: 'unreviewed' })}>View in queue</button>}
             >
-              <LatestAlerts alerts={data.latest_unreviewed_severity_1_alerts} />
+              <LatestAlerts live={live} alerts={data.latest_unreviewed_severity_1_alerts} />
             </Panel>
           </div>}
         </>

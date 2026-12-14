@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Eye, EyeOff, Lock } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { alertJson, liveOverviewPath, requestAlertApi, signInPath } from './alertApi.js'
+import { liveOnly, alertJson, liveOverviewPath, requestAlertApi, signInPath } from './alertApi.js'
 import './Login.css'
 
 const attemptLimit = 5
@@ -11,7 +11,7 @@ const lockSeconds = lockMinutes * 60
 export default function Login() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const demo = params.get('source') === 'sample'
+  const demo = !liveOnly && params.get('source') === 'sample'
   const next = params.get('next')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -135,7 +135,7 @@ export default function Login() {
 
         <p className="login-notice"><Lock size={13} aria-hidden="true" /> Authorised users only. Sign-in attempts and review decisions are recorded in the audit trail.</p>
         {demo && failedAttempts > 0 && <button className="login-reset" type="button" onClick={resetDemo}>Reset demo login</button>}
-        <Link className="login-reset" to={demo ? signInPath() : '/login?source=sample'}>{demo ? 'Sign in to the live workspace' : 'Preview sample sign-in'}</Link>
+        {!liveOnly && <Link className="login-reset" to={demo ? signInPath() : '/login?source=sample'}>{demo ? 'Sign in to the live workspace' : 'Preview sample sign-in'}</Link>}
       </main>
 
       <footer className="login-footer">

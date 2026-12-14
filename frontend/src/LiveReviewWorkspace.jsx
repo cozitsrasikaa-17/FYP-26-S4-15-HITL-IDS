@@ -8,7 +8,6 @@ import LiveRequestState from './LiveRequestState.jsx'
 import { useAlertRequest } from './useAlertRequest.js'
 
 const choose = (label) => ({ value: '', label })
-const utcDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
 
 export function LiveAlertReview({ alert }) {
   const initial = alert.my_review
@@ -61,6 +60,7 @@ export function LiveAlertReview({ alert }) {
 }
 
 export function LiveFeedbackHistory({ account }) {
+  const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: account.timezone })
   const [params] = useSearchParams()
   const alertId = params.get('alert_id')
   const before = params.get('before')
@@ -79,7 +79,7 @@ export function LiveFeedbackHistory({ account }) {
     <LiveRequestState request={request}>
       <Panel title="Saved decisions" action={<Button onClick={request.retry}>Refresh</Button>}>
         <DataTable rows={request.data?.reviews ?? []} caption="Live feedback records" empty="No reviews have been saved." columns={[
-          { key: 'recorded_at', label: 'Time (UTC)', render: (row) => utcDate.format(new Date(row.recorded_at)) },
+          { key: 'recorded_at', label: `Time (${account.timezone})`, render: (row) => date.format(new Date(row.recorded_at)) },
           { key: 'alert_id', label: 'Alert', render: (row) => <><Link className="workspace-link" to={alertDetailPath(row.alert_id)}>#{row.alert_id}</Link><small>{row.signature}</small></> },
           { key: 'analyst', label: 'Analyst' },
           { key: 'classification', label: 'Classification', render: (row) => <Badge tone={classificationTone[row.classification]}>{row.classification}</Badge> },

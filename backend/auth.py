@@ -3,7 +3,7 @@ import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -42,6 +42,9 @@ def init_auth(db):
             failed_attempts INTEGER NOT NULL DEFAULT 0,
             locked_until TIMESTAMPTZ
         );
+        ALTER TABLE live_users
+            ADD COLUMN IF NOT EXISTS timezone TEXT NOT NULL DEFAULT 'UTC',
+            ADD COLUMN IF NOT EXISTS feedback_rows INTEGER NOT NULL DEFAULT 50;
         CREATE TABLE IF NOT EXISTS live_sessions (
             token_hash BYTEA PRIMARY KEY,
             username TEXT NOT NULL REFERENCES live_users(username) ON DELETE CASCADE,
@@ -79,7 +82,11 @@ def verify_origin(request):
     if origin:
         try:
             parsed = urlsplit(origin)
-            permitted = parsed.scheme in ("http", "https") and parsed.netloc.lower() == request.url.netloc.lower()
+            frontend = os.getenv("TRIAGEKITE_FRONTEND_ORIGIN", "").rstrip("/")
+            if frontend:
+                permitted = parsed.scheme == "https" and origin == frontend
+            else:
+                permitted = parsed.scheme in ("http", "https") and parsed.netloc.lower() == request.url.netloc.lower()
         except ValueError:
             permitted = False
         if not permitted:
@@ -98,7 +105,7 @@ def current_user(request: Request):
                    WHERE s.username = u.username AND s.token_hash = %s
                      AND s.last_seen > now() - INTERVAL '30 minutes'
                      AND s.created_at > now() - INTERVAL '12 hours'
-                   RETURNING u.username, u.role""",
+                   RETURNING u.username, u.role, u.timezone, u.feedback_rows""",
                 (token_digest(token),),
             ).fetchone()
             if user:
@@ -172,6 +179,23 @@ def login(credentials: Credentials, request: Request, response: Response):
 @router.get("/me")
 def session(user: CurrentUser):
     return user
+
+
+class Preferences(BaseModel):
+    timezone: str
+    feedback_rows: Literal[5, 10, 25, 50]
+
+
+@router.put("/preferences")
+def preferences(user: CurrentUser, settings: Preferences):
+    with connect_db() as db:
+        if not re.fullmatch(r"[a-zA-Z0-9_+./-]{1,100}", settings.timezone) or not db.execute(
+            "SELECT 1 FROM pg_timezone_names WHERE name = %s", (settings.timezone,)
+        ).fetchone():
+            raise HTTPException(422, "Choose a recognised time zone")
+        db.execute("UPDATE live_users SET timezone = %s, feedback_rows = %s WHERE username = %s",
+                   (settings.timezone, settings.feedback_rows, user["username"]))
+    return settings
 
 
 @router.post("/logout")

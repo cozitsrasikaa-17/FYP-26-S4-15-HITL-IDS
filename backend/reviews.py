@@ -80,6 +80,7 @@ def feedback(
     alert_id: Annotated[int | None, Query(gt=0, le=2**63 - 1)] = None,
     before: Annotated[int | None, Query(gt=0, le=2**63 - 1)] = None,
 ):
+    size = user["feedback_rows"]
     with connect_db() as db:
         rows = db.execute("""
             SELECT r.*, a.signature FROM live_reviews AS r
@@ -87,9 +88,9 @@ def feedback(
             WHERE (%(alert)s::bigint IS NULL OR r.alert_id = %(alert)s)
               AND (%(before)s::bigint IS NULL OR r.id < %(before)s)
               AND (%(analyst)s::text IS NULL OR r.analyst = %(analyst)s)
-            ORDER BY r.id DESC LIMIT 51
-            """, {"alert": alert_id, "before": before, "analyst": user["username"] if user["role"] == "analyst" else None}).fetchall()
-    return {"reviews": rows[:50], "next_before": rows[49]["id"] if len(rows) > 50 else None}
+            ORDER BY r.id DESC LIMIT %(limit)s
+            """, {"alert": alert_id, "before": before, "limit": size + 1, "analyst": user["username"] if user["role"] == "analyst" else None}).fetchall()
+    return {"reviews": rows[:size], "next_before": rows[size - 1]["id"] if len(rows) > size else None}
 
 
 @router.get("/reports/review-summary", dependencies=[Depends(report_user)])

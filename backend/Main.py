@@ -1,13 +1,14 @@
 import hashlib
 import json
-from collections import Counter
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from ipaddress import ip_address
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 
 from auth import CurrentUser, current_user, import_user, init_auth, router as auth_router
+from dashboard import router as dashboard_router
 from database import connect_db
 from reviews import init_reviews, latest_review, router as review_router
 
@@ -23,32 +24,37 @@ def network_address(value):
         return None
 
 
-def add_network_columns(db):
-    # The schema check and historical backfill run under the same transaction.
-    db.execute("LOCK TABLE smoke_alerts IN ACCESS EXCLUSIVE MODE")
-    columns = db.execute(
-        """
-        SELECT attname FROM pg_attribute
-        WHERE attrelid = 'smoke_alerts'::regclass AND NOT attisdropped
-          AND attname IN ('src_ip', 'dest_ip')
-        """
-    ).fetchall()
-    if len(columns) == 2:
-        return
+def alert_dimensions(event):
+    category = event["alert"].get("category")
+    category = category.strip() if isinstance(category, str) else ""
+    category = category.replace("\x00", "").encode("utf-8", "replace").decode() or "Uncategorised"
+    try:
+        dt = datetime.fromisoformat(event.get("timestamp") or "")
+        hour = dt.astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0) if dt.tzinfo else None
+    except (TypeError, ValueError, OverflowError):
+        hour = None
+    return network_address(event.get("src_ip")), network_address(event.get("dest_ip")), category, hour
 
+
+def migrate_alerts(db):
     db.execute("""
         ALTER TABLE smoke_alerts
             ADD COLUMN IF NOT EXISTS src_ip TEXT,
-            ADD COLUMN IF NOT EXISTS dest_ip TEXT
+            ADD COLUMN IF NOT EXISTS dest_ip TEXT,
+            ADD COLUMN IF NOT EXISTS category TEXT,
+            ADD COLUMN IF NOT EXISTS event_hour TIMESTAMPTZ,
+            ADD COLUMN IF NOT EXISTS imported_at TIMESTAMPTZ;
+        ALTER TABLE smoke_alerts ALTER COLUMN imported_at SET DEFAULT now();
+        CREATE INDEX IF NOT EXISTS smoke_event_hour ON smoke_alerts (event_hour)
         """)
-    with db.cursor(name="old_alert_addresses") as alerts, db.cursor() as updates:
-        alerts.execute("SELECT id, raw_eve FROM smoke_alerts")
+    # Preserve unknown import times for rows created before tracking began.
+    with db.cursor(name="old_alerts") as alerts, db.cursor() as updates:
+        alerts.execute("SELECT id, raw_eve FROM smoke_alerts WHERE category IS NULL")
         while rows := alerts.fetchmany(500):
-            addresses = []
-            for row in rows:
-                event = json.loads(row["raw_eve"])
-                addresses.append((network_address(event.get("src_ip")), network_address(event.get("dest_ip")), row["id"]))
-            updates.executemany("UPDATE smoke_alerts SET src_ip = %s, dest_ip = %s WHERE id = %s", addresses)
+            updates.executemany("""
+                UPDATE smoke_alerts SET src_ip = %s, dest_ip = %s, category = %s, event_hour = %s
+                WHERE id = %s
+                """, [(*alert_dimensions(json.loads(row["raw_eve"])), row["id"]) for row in rows])
 
 
 @asynccontextmanager
@@ -69,7 +75,7 @@ async def lifespan(app: FastAPI):
             )
             """
         )
-        add_network_columns(db)
+        migrate_alerts(db)
         init_auth(db)
         init_reviews(db)
     yield
@@ -78,6 +84,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="HITL IDS API", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(review_router)
+app.include_router(dashboard_router)
 
 
 @app.middleware("http")
@@ -180,15 +187,15 @@ def import_alerts(file: UploadFile = File(...)):
                 """
                 INSERT INTO smoke_alerts (
                     event_hash, event_timestamp, signature_id,
-                    signature, original_severity, raw_eve, src_ip, dest_ip
+                    signature, original_severity, raw_eve, src_ip, dest_ip, category, event_hour
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (event_hash) DO NOTHING
                 RETURNING id
                 """,
                 (
                     event_hash, timestamp, signature_id, signature, severity, line,
-                    network_address(event.get("src_ip")), network_address(event.get("dest_ip")),
+                    *alert_dimensions(event),
                 ),
             ).fetchone()
 
@@ -208,9 +215,17 @@ def import_alerts(file: UploadFile = File(...)):
 
 
 @app.get("/api/alerts", dependencies=[Depends(current_user)])
-def list_alerts(q: Annotated[str, Query(max_length=200)] = ""):
+def list_alerts(
+    q: Annotated[str, Query(max_length=200)] = "",
+    severity: Literal["1", "2", "3", "other"] | None = None,
+    reviewStatus: Literal["reviewed", "unreviewed"] | None = None,
+    category: str | None = None,
+    signature: str | None = None,
+    hour: Annotated[int | None, Query(ge=-62135596800, le=253402300799)] = None,
+    before: Annotated[int | None, Query(gt=0, le=2**63-1)] = None,
+):
     term = q.strip().lower()
-    if "\x00" in term:
+    if any("\x00" in value for value in (term, category or "", signature or "")):
         raise HTTPException(422, "Search text contains an unsupported character")
     id_term = term.removeprefix("#") or term
     address_term = network_address(term) or term
@@ -220,19 +235,29 @@ def list_alerts(q: Annotated[str, Query(max_length=200)] = ""):
             SELECT id, event_timestamp, signature_id, signature, original_severity, src_ip, dest_ip,
                    EXISTS (SELECT 1 FROM live_reviews AS r WHERE r.alert_id = a.id) AS reviewed
             FROM smoke_alerts AS a
-            WHERE %(term)s = ''
+            WHERE (%(term)s = ''
                OR strpos(id::text, %(id)s) > 0
                OR strpos(signature_id::text, %(term)s) > 0
                OR strpos(lower(signature), %(term)s) > 0
                OR strpos(src_ip, %(address)s) > 0
-               OR strpos(dest_ip, %(address)s) > 0
+               OR strpos(dest_ip, %(address)s) > 0)
+              AND (%(category)s::text IS NULL OR category = %(category)s)
+              AND (%(signature)s::text IS NULL OR signature = %(signature)s)
+              AND (%(hour)s::bigint IS NULL OR event_hour = to_timestamp(%(hour)s))
+              AND (%(before)s::bigint IS NULL OR id < %(before)s)
+              AND (%(severity)s::text IS NULL OR %(severity)s =
+                   CASE WHEN original_severity IN (1,2,3) THEN original_severity::text ELSE 'other' END)
+              AND (%(reviewed)s::boolean IS NULL OR %(reviewed)s =
+                   EXISTS (SELECT 1 FROM live_reviews AS r WHERE r.alert_id = a.id))
             ORDER BY id DESC
-            LIMIT 100
+            LIMIT 101
             """,
-            {"term": term, "id": id_term, "address": address_term},
+            {"term": term, "id": id_term, "address": address_term,
+             "category": category, "signature": signature, "hour": hour, "before": before, "severity": severity,
+             "reviewed": None if reviewStatus is None else reviewStatus == "reviewed"},
         ).fetchall()
 
-    return {"alerts": alerts}
+    return {"alerts": alerts[:100], "next_before": alerts[99]["id"] if len(alerts) > 100 else None}
 
 
 @app.get("/api/alerts/{alert_id}")
@@ -253,38 +278,3 @@ def get_alert(alert_id: int, user: CurrentUser):
         if alert is None:
             raise HTTPException(404, "Alert not found")
         return {**alert, "my_review": latest_review(db, alert_id, user["username"])}
-
-
-@app.get("/api/stats/overview", dependencies=[Depends(current_user)])
-def overview_stats():
-    severity_counts = Counter({"1": 0, "2": 0, "3": 0})
-    category_counts = Counter()
-    total_alerts = 0
-
-    with connect_db() as db:
-        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        reviewed = db.execute("SELECT count(DISTINCT alert_id) AS count FROM live_reviews").fetchone()["count"]
-        with db.cursor(name="overview_alerts") as cursor:
-            cursor.execute("SELECT original_severity, raw_eve FROM smoke_alerts")
-
-            for row in cursor:
-                total_alerts += 1
-
-                severity = row["original_severity"]
-                severity_key = str(severity) if severity is not None else "unknown"
-                severity_counts[severity_key] += 1
-
-                event = json.loads(row["raw_eve"])
-                category = event["alert"].get("category")
-                category = category.strip() if isinstance(category, str) else ""
-                category_counts[category or "Uncategorised"] += 1
-
-    return {
-        "total_alerts": total_alerts,
-        "review_status_counts": {"unreviewed": total_alerts - reviewed, "reviewed": reviewed},
-        "severity_counts": dict(severity_counts),
-        "category_counts": [
-            {"category": name, "count": count}
-            for name, count in sorted(category_counts.items())
-        ],
-    }

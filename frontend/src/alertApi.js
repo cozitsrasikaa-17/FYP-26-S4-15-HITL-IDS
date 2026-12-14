@@ -1,3 +1,4 @@
+export const liveOnly = (import.meta.env.VITE_LIVE_ONLY ?? String(import.meta.env.PROD)) === 'true'
 export const maxAlertSearchLength = 200
 export const liveImportPath = '/admin/imports?source=live'
 export const liveOverviewPath = '/?source=live'
@@ -13,15 +14,23 @@ export function signInPath(next = liveOverviewPath) {
   return `/login?${new URLSearchParams({ next })}`
 }
 
-export function liveQueuePath(query = '') {
-  const params = new URLSearchParams({ source: 'live' })
+const queueKeys = ['severity', 'category', 'signature', 'reviewStatus', 'hour', 'before']
+
+export function queueFilters(params) {
+  return Object.fromEntries(queueKeys.filter((key) => params.has(key)).map((key) => [key, params.get(key)]))
+}
+
+export function liveQueuePath(query = '', filters = {}) {
+  const params = new URLSearchParams({ source: 'live', ...filters })
   if (query) params.set('q', query)
   return `/queue?${params}`
 }
 
-export function alertDetailPath(id, query = '') {
+export function alertDetailPath(id, query = '', filters = {}) {
   const path = `/details/${encodeURIComponent(id)}`
-  return query ? `${path}?${new URLSearchParams({ q: query })}` : path
+  const params = new URLSearchParams(filters)
+  if (query) params.set('q', query)
+  return params.size ? `${path}?${params}` : path
 }
 
 export async function requestAlertApi(path, options) {
