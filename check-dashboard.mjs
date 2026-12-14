@@ -91,5 +91,14 @@ assert.equal(team.totals.revisions, 1)
 assert.equal(team.signatures[0].latest_fp, 1)
 assert.equal((await get('/reports/review-summary', lead)).reviewed_alerts, 1)
 assert.equal((await get('/alerts?reviewStatus=reviewed')).alerts.length, 1)
+// Cross the insert batch boundary and repeat an event in a later batch.
+const extra = new FormData()
+const rows = Array.from({ length: 251 }, (_, i) => JSON.stringify({
+  event_type: 'alert', batch, index: i, alert: { signature_id: 402, signature: 'Batch check' },
+}))
+extra.append('file', new Blob([[...rows, rows[0]].join('\n')]), 'batch.json')
+const inserted = await (await request('/imports', admin, { method: 'POST', body: extra })).json()
+assert.deepEqual([inserted.imported, inserted.duplicates, new Set(inserted.alert_ids).size], [251, 1, 251])
+assert.equal((await get('/stats/overview')).total_alerts, 353)
 for (const token of [admin, lead, analyst]) await request('/auth/logout', token, { method: 'POST' })
 console.log('Passed import, UTC grouping, queue pagination, search, roles, conflicts, revisions and aggregation.')

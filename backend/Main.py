@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 from ipaddress import ip_address
@@ -7,12 +8,14 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 
-from auth import CurrentUser, current_user, import_user, init_auth, router as auth_router
+from auth import CurrentUser, bootstrap_accounts, current_user, import_user, init_auth, router as auth_router
 from dashboard import router as dashboard_router
 from database import connect_db
 from reviews import init_reviews, latest_review, router as review_router
 
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+# Allow room for the multipart envelope under Vercel's default request limit.
+MAX_UPLOAD_MIB = 4 if os.getenv("VERCEL") == "1" else 5
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MIB * 1024 * 1024
 
 
 def network_address(value):
@@ -57,27 +60,42 @@ def migrate_alerts(db):
                 """, [(*alert_dimensions(json.loads(row["raw_eve"])), row["id"]) for row in rows])
 
 
+def install_schema(db):
+    db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS smoke_alerts (
+            id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            event_hash TEXT NOT NULL UNIQUE,
+            event_timestamp TEXT,
+            signature_id BIGINT NOT NULL,
+            signature TEXT NOT NULL,
+            original_severity INTEGER,
+            raw_eve TEXT NOT NULL,
+            src_ip TEXT,
+            dest_ip TEXT
+        )
+        """
+    )
+    migrate_alerts(db)
+    init_auth(db)
+    init_reviews(db)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     with connect_db() as db:
-        db.execute(
-            """
-            CREATE TABLE IF NOT EXISTS smoke_alerts (
-                id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-                event_hash TEXT NOT NULL UNIQUE,
-                event_timestamp TEXT,
-                signature_id BIGINT NOT NULL,
-                signature TEXT NOT NULL,
-                original_severity INTEGER,
-                raw_eve TEXT NOT NULL,
-                src_ip TEXT,
-                dest_ip TEXT
+        # Multiple cold starts may share one Neon database. Apply DDL once per
+        # schema version, under a transaction-scoped lock compatible with pooling.
+        db.execute("SELECT pg_advisory_xact_lock(321, 1514)")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS triagekite_migrations (
+                version integer PRIMARY KEY, installed_at timestamptz NOT NULL DEFAULT now()
             )
-            """
-        )
-        migrate_alerts(db)
-        init_auth(db)
-        init_reviews(db)
+            """)
+        if not db.execute("SELECT version FROM triagekite_migrations WHERE version = 1").fetchone():
+            install_schema(db)
+            db.execute("INSERT INTO triagekite_migrations (version) VALUES (1)")
+        bootstrap_accounts(db)
     yield
 
 
@@ -108,18 +126,37 @@ def database_health():
     return {"database": "ok"}
 
 
+def insert_batch(db, batch, ids):
+    # Pipeline inserts to avoid one network round trip per alert on Neon.
+    with db.cursor() as cursor:
+        cursor.executemany("""
+            INSERT INTO smoke_alerts (
+                event_hash, event_timestamp, signature_id, signature, original_severity,
+                raw_eve, src_ip, dest_ip, category, event_hour
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (event_hash) DO NOTHING RETURNING id
+            """, batch, returning=True)
+        while True:
+            row = cursor.fetchone()
+            if row:
+                ids.append(row["id"])
+            if not cursor.nextset():
+                break
+
+
 @app.post("/api/imports", dependencies=[Depends(import_user)])
 def import_alerts(file: UploadFile = File(...)):
     content = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "Upload must be 5 MiB or smaller")
+        raise HTTPException(413, f"Upload must be {MAX_UPLOAD_MIB} MiB or smaller")
 
     try:
         lines = content.decode("utf-8-sig").splitlines()
     except UnicodeDecodeError:
         raise HTTPException(400, "Upload a UTF-8 EVE JSON file") from None
 
-    imported = duplicates = skipped = rejected = 0
+    valid = skipped = rejected = 0
+    batch = []
     alert_ids = []
 
     with connect_db() as db:
@@ -183,28 +220,16 @@ def import_alerts(file: UploadFile = File(...)):
 
             event_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
-            row = db.execute(
-                """
-                INSERT INTO smoke_alerts (
-                    event_hash, event_timestamp, signature_id,
-                    signature, original_severity, raw_eve, src_ip, dest_ip, category, event_hour
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (event_hash) DO NOTHING
-                RETURNING id
-                """,
-                (
-                    event_hash, timestamp, signature_id, signature, severity, line,
-                    *alert_dimensions(event),
-                ),
-            ).fetchone()
+            valid += 1
+            batch.append((event_hash, timestamp, signature_id, signature, severity, line, *alert_dimensions(event)))
+            if len(batch) == 250:
+                insert_batch(db, batch, alert_ids)
+                batch.clear()
+        if batch:
+            insert_batch(db, batch, alert_ids)
 
-            if row is None:
-                duplicates += 1
-            else:
-                imported += 1
-                alert_ids.append(row["id"])
-
+    imported = len(alert_ids)
+    duplicates = valid - imported
     return {
         "imported": imported,
         "duplicates": duplicates,

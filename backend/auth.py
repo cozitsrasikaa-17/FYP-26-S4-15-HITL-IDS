@@ -59,6 +59,8 @@ def init_auth(db):
         )
         """)
 
+
+def bootstrap_accounts(db):
     for role in ("admin", "lead", "analyst"):
         prefix = f"TRIAGEKITE_{role.upper()}_"
         password = os.getenv(prefix + "PASSWORD")
@@ -75,6 +77,11 @@ def init_auth(db):
                VALUES (%s, %s, %s, %s) ON CONFLICT (username) DO NOTHING""",
             (username, role, salt, password_digest(password, salt)),
         )
+
+
+def secure_cookie(request):
+    return (request.url.scheme == "https" or os.getenv("TRIAGEKITE_COOKIE_SECURE") == "1"
+            or os.getenv("VERCEL_ENV") in ("production", "preview"))
 
 
 def verify_origin(request):
@@ -172,7 +179,7 @@ def login(credentials: Credentials, request: Request, response: Response):
         raise HTTPException(429, "Account locked after five failed sign-ins. Try again later.", headers={"Retry-After": "900"})
     if not token:
         raise HTTPException(401, "Incorrect username or password")
-    response.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=request.url.scheme == "https" or os.getenv("TRIAGEKITE_COOKIE_SECURE") == "1")
+    response.set_cookie(COOKIE, token, httponly=True, samesite="lax", secure=secure_cookie(request))
     return {"username": username, "role": user["role"]}
 
 
@@ -205,5 +212,5 @@ def logout(request: Request, response: Response):
     if token and len(token) <= 128:
         with connect_db() as db:
             db.execute("DELETE FROM live_sessions WHERE token_hash = %s", (token_digest(token),))
-    response.delete_cookie(COOKIE, httponly=True, samesite="lax", secure=request.url.scheme == "https" or os.getenv("TRIAGEKITE_COOKIE_SECURE") == "1")
+    response.delete_cookie(COOKIE, httponly=True, samesite="lax", secure=secure_cookie(request))
     return {"signed_out": True}

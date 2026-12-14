@@ -7,7 +7,8 @@ import { useAlertRequest } from './useAlertRequest.js'
 import LiveRequestState from './LiveRequestState.jsx'
 import { LiveAlertReview } from './LiveReviewWorkspace.jsx'
 
-const maxUploadBytes = 5 * 1024 * 1024
+const maxUploadMiB = import.meta.env.VITE_HOSTED === 'true' ? 4 : 5
+const maxUploadBytes = maxUploadMiB * 1024 * 1024
 const severityLabels = { 1: '1 – High', 2: '2 – Medium', 3: '3 – Low' }
 const resultMetrics = [
   ['imported', 'Imported'], ['duplicates', 'Duplicates skipped'], ['skipped_non_alerts', 'Other events skipped'], ['rejected', 'Rejected'],
@@ -98,7 +99,7 @@ export function LiveImport() {
     setError('')
     setResult(null)
     if (file.size > maxUploadBytes) {
-      setError('Choose a UTF-8 EVE JSON file no larger than 5 MiB.')
+      setError(`Choose a UTF-8 EVE JSON file no larger than ${maxUploadMiB} MiB.`)
       return
     }
 
@@ -118,7 +119,7 @@ export function LiveImport() {
     actions={!liveOnly && <Link to="/admin/imports" className="workspace-link">Sample imports</Link>}>
     <Panel title="Import Suricata EVE JSON">
       <form className="workspace-form" onSubmit={upload}>
-        <Field label="EVE JSON file" hint="Up to 5 MiB · JSON, JSONL or NDJSON">
+        <Field label="EVE JSON file" hint={`Up to ${maxUploadMiB} MiB · JSON, JSONL or NDJSON`}>
           <input type="file" accept=".json,.jsonl,.ndjson" required disabled={pending}
             onChange={(event) => { setFile(event.target.files[0] ?? null); setError(''); setResult(null) }} />
         </Field>

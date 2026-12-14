@@ -27,7 +27,7 @@ Production builds open the live workspace and require sign-in. The Vite developm
 
 ## Docker regression check
 
-Use a new local database. The following PowerShell runs a disposable check with Node 22 or later after building the frontend. It imports 102 synthetic alerts, checks permissions and paging, and compares analytics with the report. Run it in a separate PowerShell window to isolate the temporary environment variables. Close that window when finished.
+Use a new local database. The following PowerShell runs a disposable check with Node 22 or later after building the frontend. It imports 353 distinct synthetic alerts, checks permissions and paging, and compares analytics with the report. Run it in a separate PowerShell window to isolate the temporary environment variables. Close that window when finished.
 
 ```powershell
 $project = 'tk-check-' + [guid]::NewGuid().ToString('N')
@@ -45,15 +45,25 @@ node check-dashboard.mjs
 docker compose -p $project down -v
 ```
 
-## Hosted demo
+## Hosted demo on Vercel and Neon
 
-Deploy the same revision of the frontend and API. Keep all passwords and database credentials on the backend.
+Use **one Vercel project** with the repository root as its Root Directory. The root [vercel.json](./vercel.json) uses [Vercel Services (Beta)](https://vercel.com/docs/services) for Vite and FastAPI. [Service routing](https://vercel.com/docs/services/routing) preserves the incoming path. Requests to `/api/*` go to FastAPI. Static assets and React routes go to Vite. Both share the browser origin and session cookie.
 
-1. Create a dedicated PostgreSQL database in Neon. Copy its [connection string](https://neon.com/docs/connect/connect-from-any-app) including TLS parameters into the backend secret `DATABASE_URL`. Use a role that owns the demo schema. The API creates tables on startup.
-2. Create the Vercel frontend project with **Root Directory** set to `frontend`. Reserve its production domain. The API needs the exact browser origin, including `https://`.
-3. Use the [Render Blueprint](https://render.com/docs/blueprint-spec) in `render.yaml` for the FastAPI service. Set `DATABASE_URL`, `TRIAGEKITE_FRONTEND_ORIGIN` (the Vercel origin, without a path), and `TRIAGEKITE_ADMIN_PASSWORD`. Keep `TRIAGEKITE_COOKIE_SECURE=1`. Set optional lead and analyst passwords before testing those roles. Confirm `/api/health/db` reports success. Use a fresh database for a new demo. Changing bootstrap passwords does not rotate existing accounts.
-4. In Vercel, set `TRIAGEKITE_API_ORIGIN` to the HTTPS Render origin without a path. Deploy. [Vercel configuration](https://vercel.com/docs/project-configuration/vercel-ts) in `frontend/vercel.ts` routes `/api/*` to FastAPI and supports deep links. Sign in on the configured production domain. A different preview origin will be rejected for writes.
-5. Before sharing, test sign-in, import a small approved EVE file, search by signature, open an alert, save and revise a decision, check Analytics and export the CSV. Refresh a detail link and sign out. Confirm protected pages require sign-in again.
+1. Create a dedicated Neon database or branch for the demo. Copy the [pooled connection URL](https://neon.com/docs/connect/connect-from-any-app) including its TLS parameters. Use an account that can create tables in the demo schema.
+2. In Vercel, import this GitHub repository. Select the branch with these changes for production, or merge them into the team's production branch first. Keep the Root Directory at **./**. Remove any project-wide framework, build command and output overrides from a previous frontend-only setup. Keep any old external API rewrites disabled.
+3. Set the following environment variables in Vercel before deploying. Never put these values in the repository or in a `VITE_*` variable.
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | Full Neon PostgreSQL connection string |
+| `TRIAGEKITE_ADMIN_PASSWORD` | Unique administrator password, 12–256 characters |
+| `TRIAGEKITE_ADMIN_USERNAME` | Optional username, defaults to `admin` |
+| `TRIAGEKITE_ANALYST_PASSWORD`, `TRIAGEKITE_LEAD_PASSWORD` | Optional distinct passwords to create the analyst and lead accounts |
+
+4. Remove obsolete `TRIAGEKITE_API_ORIGIN` and `TRIAGEKITE_FRONTEND_ORIGIN` values from the project. Production and preview sessions use secure cookies. Scope secrets to the intended environment. Give previews a separate Neon branch and different credentials if you enable them. The API initializes tables on first start. Changing a bootstrap password will not reset an existing user.
+5. Deploy and open `/api/health/db` on the Vercel URL. Expect `{"database":"ok"}`. Visit `/login`, import an approved EVE file, search by IP or signature, save and revise a decision, check Feedback History and Analytics, then export the report. Refresh a detail URL and sign out before sharing the link.
+
+The hosted upload limit is **4 MiB per file** to leave room for multipart formatting under the [default Vercel request limit](https://vercel.com/docs/functions/limitations). Split bigger files on complete JSON lines. Docker Compose retains the local 5 MiB limit. Docker and Caddy are only used for local development.
 
 ## Run with local PostgreSQL
 
