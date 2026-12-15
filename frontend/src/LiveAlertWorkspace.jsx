@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { alertDetailPath, liveImportPath, liveOverviewPath, liveQueuePath, liveOnly, maxAlertSearchLength, queueFilters, requestAlertApi } from './alertApi.js'
 import Overview from './Overview.jsx'
@@ -9,6 +9,7 @@ import { LiveAlertReview } from './LiveReviewWorkspace.jsx'
 
 const maxUploadMiB = import.meta.env.VITE_HOSTED === 'true' ? 4 : 5
 const maxUploadBytes = maxUploadMiB * 1024 * 1024
+const importUpdates = 'triagekite-alert-imports'
 const severityLabels = { 1: '1 – High', 2: '2 – Medium', 3: '3 – Low' }
 const resultMetrics = [
   ['imported', 'Imported'], ['duplicates', 'Duplicates skipped'], ['skipped_non_alerts', 'Other events skipped'], ['rejected', 'Rejected'],
@@ -107,7 +108,13 @@ export function LiveImport() {
     body.set('file', file)
     setPending(true)
     try {
-      setResult(await requestAlertApi('/imports', { method: 'POST', body }))
+      const imported = await requestAlertApi('/imports', { method: 'POST', body })
+      setResult(imported)
+      if (imported.imported > 0 && typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel(importUpdates)
+        channel.postMessage('imported')
+        channel.close()
+      }
     } catch (error) {
       setError(error.message)
     } finally {
@@ -141,6 +148,24 @@ export function LiveImport() {
 export function LiveOverview({ previewControl }) {
   const navigate = useNavigate()
   const request = useAlertRequest('/stats/overview')
+  const { retry } = request
+
+  useEffect(() => {
+    const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(importUpdates)
+    const onImport = (event) => {
+      if (event.data === 'imported') retry()
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') retry()
+    }
+    channel?.addEventListener('message', onImport)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      channel?.close()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [retry])
+
   if (request.data) return <Overview data={request.data} range="all" previewControl={liveOnly ? <Badge tone="success">Live database</Badge> : previewControl}
     onOpenQueue={(filters) => navigate(liveQueuePath('', filters))} live />
   return <WorkspacePage title="Overview" actions={previewControl}><LiveRequestState request={request} /></WorkspacePage>

@@ -1,0 +1,7 @@
+batch,minimum_alerts,use,release_rule,actual_alerts,status,manifest_inputs
+B0,50,pilot and reviewer calibration,Keep out of formal training and evaluation,,pending,Approved corpus and flow-group identifiers
+B1,120,controlled reviews and checkpoint 1,Blind reviews with 20 percent double review and cutoff before training,,pending,Approved corpus and reviewer assignments
+B2,120,controlled reviews and checkpoint 2,Release after B1 checkpoint and keep all labels hidden during review,,pending,Approved corpus and reviewer assignments
+B3,120,additional controlled review cycle,Release after earlier checkpoint and retain review cutoff,,pending,Approved corpus and reviewer assignments
+B4,120,additional controlled review cycle,Release after earlier checkpoint and retain review cutoff,,pending,Approved corpus and reviewer assignments
+B5,200,sealed holdout,Release only after compared versions and metric rules are frozen,,pending,Independently matched labels and holdout access controls

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { requestAlertApi } from './alertApi.js'
 
 export function useAlertRequest(path, requestKey = path) {
@@ -17,5 +17,6 @@ export function useAlertRequest(path, requestKey = path) {
   }, [attempt, path, requestKey])
 
   const current = result?.path === path && result.attempt === attempt && result.requestKey === requestKey ? result : null
-  return { ...current, pending: !current, retry: () => setAttempt((value) => value + 1) }
+  const retry = useCallback(() => setAttempt((value) => value + 1), [])
+  return { ...current, pending: !current, retry }
 }
