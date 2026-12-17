@@ -4,9 +4,95 @@ FYP-26-S4-15. React dashboard (`frontend/`) and FastAPI API (`backend/`) on one 
 This version merges backend v3 (URS features and wireframe layouts) with the deployment and demo parts of the
 `feat/pj-live-alerts` branch. See `CHANGES.md` for what came from where.
 
-There are three ways to run it.
+## Demo (Windows, recommended)
 
-## 1. Local demo with Docker (PostgreSQL + Caddy)
+The demo starts from an empty system ("No alerts yet") and imports the alerts live. All four accounts
+(`admin01`, `analyst01`, `analyst02`, `senior01`) use the password `Demo-Pass-2026`, with no forced change.
+This password is for local demos only; never use `TK_DEMO_PASSWORD` on a shared or hosted deployment.
+
+Needs Python 3.11+ and Node.js 22+.
+
+### First-time setup
+
+Open Command Prompt in this folder (type `cmd` in the File Explorer address bar), then run:
+
+```
+cd backend
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -c "import secrets; open('.env','w').write('TK_SECRET_KEY=' + secrets.token_urlsafe(48) + '\nTK_DEMO_PASSWORD=Demo-Pass-2026\n')"
+.venv\Scripts\python -m app.seed --accounts
+cd ..
+start.bat
+```
+
+`app.seed --accounts` prints "No alerts imported" and the four accounts. `start.bat` keeps this empty database
+and opens http://localhost:5180. (macOS/Linux: use `python3`, `.venv/bin/python` and `./start.sh`.)
+
+### Reset before each demo
+
+Close the "TriageKite API" window first, then:
+
+```
+del backend\data\triagekite.db
+cd backend
+.venv\Scripts\python -m app.seed --accounts
+cd ..
+start.bat
+```
+
+### Demo steps
+
+Use a normal browser window for `admin01` / `senior01` and an Incognito window for `analyst01` / `analyst02`.
+
+1. **Empty system.** `analyst01`: Overview shows "No alerts yet" and the Alert Queue shows "No alerts".
+   `admin01`: Overview links to **Data Import**.
+2. **Import.** `admin01` → **Data Import**: upload `backend/sample_data/eve-sample-week.json` as batch **B1**
+   (332 imported, 2 rejected, 1 duplicate), then `eve-sample-b2.json` as **B2** (275 imported).
+3. **Open a round.** **Review Rounds** → **+ New round** for **B1** (R1; 20% chosen for double review).
+   Leave B2 without a round.
+4. **Triage.** `analyst01`: Overview charts, Alert Queue (Adaptive priority, filters, search). Open a **B1** alert
+   (#1–#332): blind-round line, score, **Why this priority?**, source chart, Similar Alerts. Save a review.
+5. **Blind review.** `analyst02`: open the same alert; analyst01's decision is hidden. Save a different
+   classification and show **Status History** (only your own save).
+6. *(Optional)* **Open** a B2 alert (#333 or higher) to show the "Live review" line. **Do not save a review on
+   it**: a B2 decision before the checkpoint would train v1 on B2, and B2 could then not be evaluated.
+7. **Decisions.** `admin01` → **Review Rounds** → **Import decisions…** on R1 →
+   `backend/sample_data/b1-feedback-sample.csv` (280 simulated decisions). Then **Close round**.
+   (Do steps 4–5 before this: a closed round accepts no more reviews.)
+8. **Quality and conflicts.** `senior01`: **Analytics** → Round Quality tab (agreement, kappa);
+   **Review Management → Conflicts** → adjudicate one.
+9. **Model v1.** `admin01` → **Review Rounds** → **Create checkpoint** (trains candidate v1) →
+   **Model Versions** → open v1: validation gate, confusion matrix. Leave analyst01's Alert Queue open in the
+   other window, then **Activate v1**.
+10. **Adaptive queue.** `analyst01`: "Priorities were updated to model v1" → **What changed** → **Refresh**;
+    Rose / Fell; **Why this priority?** and **Priority History** on an alert.
+11. **Evaluation.** `admin01` → **+ New round** for **B2**. `senior01` → **Evaluation** → load
+    `backend/sample_data/eve-sample-ground-truth.csv` → batch **B2** → **Run evaluation** → Results, then
+    Ranking changes & learning curve.
+12. **Analytics and audit.** Analyst View and the heatmap ("Open these alerts in the queue");
+    `admin01` → **Audit Log** (import, round, checkpoint, model activation).
+
+Docker (option 2 below) also starts empty, but it creates only three accounts (`admin`, `lead`, `analyst`).
+For the blind review in step 5, add a second analyst in **Users and Roles** first.
+
+## Ways to run it
+
+There are three ways to run it. The demo above uses option 1 with an empty database.
+
+## 1. Local run with start.bat / start.sh (SQLite, hot reload)
+
+`start.bat` (Windows) or `./start.sh` (macOS/Linux). It creates `backend/.venv`, `backend/.env`, a SQLite
+database with demo accounts (`admin01`, `analyst01`, `analyst02`, `senior01`; passwords printed once) and
+sample data, then opens http://localhost:5180. For an empty start with the `Demo-Pass-2026` accounts, use the
+first-time setup in **Demo** above instead. Details and the M6 demo (CSV decisions → checkpoint → model v1 →
+rank B2) are in `backend/README.md`.
+
+Two pages (System States, Override Refusals) still show sample data because their API is not built yet. They
+have no menu item. In development they open with a "Sample data" notice; a production build (Docker, Vercel)
+hides them. Build with `VITE_SHOW_SAMPLES=true` to include them.
+
+## 2. Local demo with Docker (PostgreSQL + Caddy)
 
 Needs Docker Desktop and Node.js 22+.
 
@@ -24,10 +110,10 @@ Needs Docker Desktop and Node.js 22+.
 
 3. Open http://127.0.0.1:8080/login. `http://127.0.0.1:8080/api/health/db` should answer `{"database":"ok"}`.
 
-Demo path: sign in as **admin** → **Admin → Data Import** → upload `backend/sample_data/eve-sample-week.json`, choose **Batch B1** (every file belongs to a batch: B0 pilot, B1–B4 review rounds, B5 holdout) →
+Demo path: sign in as **admin** → **Data Import** → upload `backend/sample_data/eve-sample-week.json`, choose **Batch B1** (every file belongs to a batch: B0 pilot, B1–B4 review rounds, B5 holdout) →
 (optionally **Network Zones** first: ranges you save apply to later imports) → sign out, sign in as **analyst** → search an IP or signature in the top bar (or `#308` for an alert ID) → open an
 alert → save a review, then a revision → **Feedback History** and **Analytics** → sign in as **lead** →
-**Review management → Round Quality Report** → **Export CSV**.
+**Analytics** → Round Quality tab → **Export CSV**.
 
 The System Admin manages accounts, imports, rounds and models but does not review alerts (URS roles).
 
@@ -47,7 +133,7 @@ docker compose -p tk-check down -v
 
 (Set the variables from `.env` in that shell first, and `TRIAGEKITE_HTTP_PORT` if you changed the port.)
 
-## 2. Hosted demo on Vercel + Neon
+## 3. Hosted demo on Vercel + Neon
 
 One Vercel project with the repository root as its Root Directory. `vercel.json` uses Vercel Services: `/api/*`
 goes to FastAPI (`backend/`, entry `app.main:app`) and everything else to the Vite build, on one origin.
@@ -77,22 +163,10 @@ Notes for hosting:
   you leave training to a local run. Check the function size in the Vercel build log after the first deploy.
 * Give preview deployments their own Neon branch and passwords.
 
-## 3. Development (hot reload, SQLite)
-
-`start.bat` (Windows) or `./start.sh` (macOS/Linux). It creates `backend/.venv`, `backend/.env`, a SQLite
-database with demo accounts (`admin01`, `analyst01`, `analyst02`, `senior01`; passwords printed once) and
-sample data, then opens http://localhost:5180. Details and the M6 demo (CSV decisions → checkpoint → model v1 →
-rank B2) are in `backend/README.md`.
-
-In development, the pages that still use sample data (System States, Override Refusals) are shown with a
-"Sample data" notice. A production
-build (`npm run build`, used by Docker and Vercel) hides them, so a demo only shows real data. Build with
-`VITE_SHOW_SAMPLES=true` to include them.
-
 ## Tests
 
 ```
-cd backend && python -m pytest -q                       # 74 tests, SQLite
+cd backend && python -m pytest -q                       # 76 tests, SQLite
 cd frontend && npm run lint && npm run build
 node check-stack.mjs                                    # against a running stack (see above)
 ```
