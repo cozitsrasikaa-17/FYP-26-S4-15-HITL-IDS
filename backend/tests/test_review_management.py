@@ -33,7 +33,7 @@ def test_priority_override_set_refused_and_removed(imported, api):
     assert ok["effective"] == 99 and ok["calculated"] == before["s_final"]
     detail = analyst.get(f"/api/alerts/{alert_id}").json()["score"]
     assert detail["effective"] == 99 and detail["s_final"] == before["s_final"] and detail["override"]["by"] == "senior01"
-    top = analyst.get("/api/alerts?order=priority&page_size=5").json()["items"][0]
+    top = lead.get("/api/alerts?order=priority&page_size=5").json()["items"][0]  # B1 alert; analysts see only open R2
     assert top["id"] == alert_id and top["overridden"] and top["priority"] == 99
     history = analyst.get(f"/api/alerts/{alert_id}/priority-history").json()["items"]
     assert history[0]["event"] == "manual override set" and history[0]["override"] == 99 and history[0]["user"] == "senior01"

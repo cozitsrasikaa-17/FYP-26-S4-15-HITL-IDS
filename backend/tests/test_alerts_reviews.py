@@ -73,7 +73,8 @@ def test_baseline_contributions_add_up(imported):
 # ---------------------------------------------------------------- queue
 
 def test_queue_paging_sorting_search(imported):
-    a = imported.__class__("analyst01")
+    # The Senior Analyst sees every batch; an analyst's queue is limited to the open round (test_round_scope.py).
+    a = imported.__class__("senior01")
     page = a.get("/api/alerts").json()
     assert page["page_size"] == 25 and len(page["items"]) == 25 and page["total"] == 332 + 275
     scores = [i["priority"] for i in page["items"]]

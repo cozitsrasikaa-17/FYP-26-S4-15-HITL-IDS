@@ -1,6 +1,6 @@
 // Alert Details (wireframes 17–20, 22–23, 26–27): Details with the review panel, Raw EVE, Status History and
 // Priority History tabs. IDS fields and the raw record are read-only (A-IN-05); each panel fails on its own.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Area, CartesianGrid, ComposedChart, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api, formatClock, formatDayShort, formatTime, HIGH_PRIORITY, useApi } from './api.js';
@@ -50,6 +50,16 @@ export default function AlertDetails({ role }) {
   const priorityHistory = useApi(tab === 'priority' ? `/alerts/${alertId}/priority-history` : null);
 
   const alert = detail.data;
+  // Another reviewer may change the shared status while this page is open (e.g. mark it Reviewed). Reload when
+  // the window is back in focus, so the status pill and the review form never show an old status.
+  const { reload: reloadDetail } = detail;
+  const { reload: reloadFeedback } = feedback;
+  useEffect(() => {
+    const onFocus = () => { if (document.visibilityState === 'visible') { reloadDetail(); reloadFeedback(); } };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => { window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onFocus); };
+  }, [reloadDetail, reloadFeedback]);
   const back = () => navigate(backTo, { state: { selected: Number(alertId) } });
 
   if (detail.error) {
@@ -349,6 +359,7 @@ function ReviewPanel({ alert, feedback, role, onSaved }) {
       onSaved();
     } catch (failure) {
       setMessage({ tone: 'error', text: `Nothing was saved. ${failure.message}` });
+      onSaved();  // reload: a refusal often means the alert changed since this page opened
     } finally {
       setSaving(false);
     }
@@ -363,6 +374,7 @@ function ReviewPanel({ alert, feedback, role, onSaved }) {
       onSaved();
     } catch (failure) {
       setMessage({ tone: 'error', text: failure.message });
+      onSaved();
     } finally {
       setSaving(false);
     }

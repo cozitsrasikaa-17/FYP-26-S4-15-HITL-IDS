@@ -286,6 +286,10 @@ export default function AlertQueue({ role = 'analyst' }) {
         </span>
       </div>
 
+      {data?.round_scope && <p className="wf-info aq-round-scope" role="status"><span aria-hidden="true">ⓘ</span>
+        <span>Round {data.round_scope.rounds.join(', ')} is open: this queue lists batch {data.round_scope.batches.join(', ')} only.
+          Search an alert ID (for example #400) to open an alert from another batch.</span></p>}
+
       {(hasFilters || fromOverview) && (
         <div className="aq-active">
           {hasFilters && <>
@@ -348,6 +352,7 @@ export default function AlertQueue({ role = 'analyst' }) {
                   <td><span className={`aq-sev aq-sev-${alert.severity}`}>{SEVERITY[alert.severity]}</span></td>
                   <td>{Math.round(alert.s_base)}</td>
                   <td className="aq-sig"><strong title={`${alert.ref} · ${alert.category}`}>{alert.signature}</strong>
+                    {alert.double_review && <span className="aq-badge aq-badge-double" title="In the 20% double-review sample: another reviewer decides this alert independently">Double review</span>}
                     {modelHints(alert).map(badge => <span key={badge.kind} className={`aq-badge aq-badge-${badge.kind}`}>{badge.label}</span>)}</td>
                   <td className="aq-flow">{endpoint(alert.src_ip, alert.src_port)}<br />→ {endpoint(alert.dest_ip, alert.dest_port)}</td>
                   <td><SignatureTrend bins={alert.signature_last_hour} /></td>

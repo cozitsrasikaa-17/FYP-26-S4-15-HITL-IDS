@@ -17,7 +17,7 @@ from ..deps import ANALYSTS, audit, require_roles
 from ..errors import ApiError
 from .. import queue_view
 from ..learning import active_model, explain_model, model_status
-from ..models import REVIEW_STATUSES, Alert, Feedback, PriorityRecord, RoundSample, StatusChange, User, WeightVersion
+from ..models import REVIEW_STATUSES, Alert, Feedback, PriorityRecord, ReviewRound, RoundSample, StatusChange, User, WeightVersion
 from ..reviews import HOLDOUT, REASONS, RESOLVED, outcome, record_row, round_for, validate, visible_feedback
 from ..scoring import explain, weights_of
 
@@ -86,6 +86,28 @@ def summary_row(alert: Alert, label: str, model_on: bool = False) -> dict:
     }
 
 
+def round_scope(db: Session, user: User, q: str | None = None) -> dict | None:
+    """B-SF-01: while a review round is open, a Security Analyst's queue lists only that round's batch (every open
+    round's batch if there are several). An exact alert ID ("#400") still finds that one alert. Senior Analysts keep
+    the whole queue (they oversee every batch)."""
+    if user.role != "analyst" or (q and q.strip().removeprefix("#").isdigit()):
+        return None
+    rounds = db.execute(select(ReviewRound.label, ReviewRound.batch_label).where(ReviewRound.status == "Open")
+                        .order_by(ReviewRound.label)).all()
+    if not rounds:
+        return None
+    return {"rounds": [r for r, _ in rounds], "batches": [b for _, b in rounds]}
+
+
+def double_review_ids(db: Session, alert_ids: list[int]) -> set[int]:
+    """Alerts in the double-review sample of a round that is still open (B-SF-03). Shows only that a second
+    reviewer decides the alert too, never what they decided."""
+    if not alert_ids:
+        return set()
+    return set(db.scalars(select(RoundSample.alert_id).join(ReviewRound, ReviewRound.id == RoundSample.round_id)
+                          .where(ReviewRound.status == "Open", RoundSample.alert_id.in_(alert_ids))))
+
+
 def filtered(q: str | None, severity: int | None, status: str | None, category: str | None,
              start: datetime | None, end: datetime | None):
     conditions = []
@@ -148,6 +170,9 @@ def list_alerts(
         stmt = stmt.where(where)
     if src_zone:  # Heatmap "Open in queue" (wireframe 47)
         stmt = stmt.where(Alert.src_zone == src_zone)
+    scope = None if assigned == "me" else round_scope(db, user, q)  # assigned work may come from an earlier round
+    if scope:
+        stmt = stmt.where(Alert.batch_label.in_(scope["batches"]))
     if assigned is not None and assigned != "me":
         raise ApiError(400, "invalid_input", "assigned can only be 'me'.")
     if assigned == "me":  # Needs Investigation alerts assigned to this analyst and not yet resolved by them (B-FH-03)
@@ -196,7 +221,9 @@ def list_alerts(
     trend = signature_trend(db, alerts)
     fallback = fallback_info(db)
     model_on = not fallback["active"]
-    items = [{**summary_row(a, outcome(visible.get(a.id, []))["label"], model_on), "signature_last_hour": trend[a.id]} for a in alerts]
+    doubles = double_review_ids(db, [a.id for a in alerts])
+    items = [{**summary_row(a, outcome(visible.get(a.id, []))["label"], model_on), "signature_last_hour": trend[a.id],
+              "double_review": a.id in doubles} for a in alerts]
     if view["pending"]:  # show the scores and Rose / Fell badges the queue had at the user's scoring time
         frozen = queue_view.frozen_rows(db, seen, [a.id for a in alerts])
         for item, alert in zip(items, alerts):
@@ -207,7 +234,7 @@ def list_alerts(
                 item["badges"] = queue_view.frozen_badges(score, before, version) if model_on or version else []
     return {"items": items, "page": page, "page_size": page_size, "total": total, "to_review": to_review,
             "high_severity": high, "total_pages": max(1, -(-total // page_size)), "order": order,
-            "fallback": fallback, "model": model_status(db), "update": view}
+            "fallback": fallback, "model": model_status(db), "update": view, "round_scope": scope}
 
 
 @router.get("/queue-state")
@@ -261,14 +288,21 @@ def facets(_user: User = Depends(require_roles(*ANALYSTS)), db: Session = Depend
 def histogram(
     day: str | None = None, q: str | None = Query(None, max_length=200), severity: int | None = Query(None, ge=1, le=3),
     status: str | None = None, category: str | None = None,
-    _user: User = Depends(require_roles(*ANALYSTS)), db: Session = Depends(get_db),
+    user: User = Depends(require_roles(*ANALYSTS)), db: Session = Depends(get_db),
 ) -> dict:
-    """Alerts per hour for one UTC day (wireframes 10-11). Defaults to the day of the newest alert."""
+    """Alerts per hour for one UTC day (wireframes 10-11). Defaults to the day of the newest alert. Same round
+    scope as the queue (B-SF-01), so the chart matches the rows below it."""
     where = filtered(q, severity, status, category, None, None)
     stmt = select(Alert.event_time)
     if where is not None:
         stmt = stmt.where(where)
-    days = sorted({t.date().isoformat() for t in db.scalars(select(Alert.event_time))})
+    scope = round_scope(db, user, q)
+    if scope:
+        stmt = stmt.where(Alert.batch_label.in_(scope["batches"]))
+    all_times = select(Alert.event_time)
+    if scope:
+        all_times = all_times.where(Alert.batch_label.in_(scope["batches"]))
+    days = sorted({t.date().isoformat() for t in db.scalars(all_times)})
     if not days:
         return {"day": None, "days": [], "counts": [0] * 24}
     chosen = day if day in days else days[-1]

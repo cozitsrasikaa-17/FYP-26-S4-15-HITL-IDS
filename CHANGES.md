@@ -1,3 +1,18 @@
+# Update 16: round scope in the queue (B-SF-01), Double review badge, up-to-date alert status, README demo steps
+
+| Request | What changed |
+| --- | --- |
+| Queue during an open round (B-SF-01) | While a review round is open, a Security Analyst's Alert Queue and its hourly chart list only that round's batch (each open round's batch if there are several), with the note "Round R1 is open: this queue lists batch B1 only". An exact alert ID (`#400`) still opens an alert from another batch; "Assigned to me" keeps assignments from earlier rounds. Senior Analysts keep the whole queue. When no round is open, every batch is listed again. |
+| Double review badge (B-SF-03) | Alerts in the 20% double-review sample of an open round carry a green **Double review** badge in the queue. It says only that a second reviewer decides the alert, never what they decided. |
+| Up-to-date status on Alert Details | The page reloads the alert and its decisions when the window comes back into focus and after a refused save, so the status pill and the review form match the Status History when another reviewer changed the shared status. (The form already sends a status only when the reviewer changes it, so a revision on an alert someone else marked Reviewed saves normally.) |
+| README demo steps | Step 4 opens an alert with the Double review badge; step 5 says what Status History shows in a blind round; step 6 opens B2 by searching `#400`. Docker note: set `TRIAGEKITE_ANALYST_USERNAME=analyst01` and add `analyst02`, otherwise Import decisions rejects the missing analyst's rows and Round Quality shows N/A. |
+
+API: `GET /api/alerts` adds `round_scope` (`{"rounds": [...], "batches": [...]}` or null) and `double_review` on each row; `GET /api/alerts/histogram` follows the same scope. No migration.
+
+Tests: new `test_round_scope.py` (analyst scope and the `#ID` exception, Senior Analyst unscoped, scope ends when the round closes; double-review flag only while the round is open; revision on an alert another reviewer marked Reviewed). Three tests updated for the scope: queue paging and search now run as the Senior Analyst; the queue-refresh test closes R1 before the first visit; the override test checks the Senior Analyst's queue. 79 backend tests pass on SQLite and PostgreSQL 16; lint 0 warnings; build OK; the browser path passes.
+
+---
+
 # Update 15: README demo steps; sample pages and leftover demo code removed
 
 | Request | What changed |

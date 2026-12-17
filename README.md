@@ -57,16 +57,20 @@ before its review.
 3. **Open a round.** **Review Rounds** → **+ New round** for **B1** (R1; 20% chosen for double review).
    Leave B2 without a round.
 4. **Triage and review.** `analyst01`: Overview charts; the top bar shows "Baseline fallback · no model", so
-   every score is S_base. Alert Queue: sort, filters, search, paging. Open a **B1** alert (#1–#332):
+   every score is S_base. Alert Queue: while R1 is open it lists batch B1 only (a note says so); sort, filters,
+   search, paging. Open an alert with the **Double review** badge (in the 20% sample):
    - **Details** (original severity, zones), **Raw EVE** tab, source chart, Similar Alerts.
    - **Why this priority?**: the S_base factors.
    - Set **Status** to **In Review** (status is separate from classification).
    - Save a review: classification, reason, **notes** and **Analyst confidence**.
    - Change your mind and save again: a **revision**. **Feedback History** keeps both records.
-5. **Blind review.** `analyst02`: open the same alert; analyst01's decision is hidden. Save a different
-   classification and show **Status History** (only your own save).
-6. *(Optional)* **Open** a B2 alert (#333 or higher) to show the "Live review" line. **Do not save a review on
-   it**: a B2 decision before the checkpoint would train v1 on B2, and B2 could then not be evaluated.
+5. **Blind review.** `analyst02`: open the same alert (it is in the double-review sample, so it counts towards
+   agreement and kappa in step 8); analyst01's decision is hidden. Save a different classification, then show
+   **Status History**: your own save is named with its classification, while analyst01's appears only as a
+   status change ("Opened for review"), without the decision.
+6. *(Optional)* Search `#400` to **open** a B2 alert (the queue lists only B1 while R1 is open) and show the
+   "Live review" line. **Do not save a review on it**: a B2 decision before the checkpoint would train v1 on B2,
+   and B2 could then not be evaluated.
 7. **Decisions.** `admin01` → **Review Rounds** → **Import decisions…** on R1 →
    `backend/sample_data/b1-feedback-sample.csv` (280 simulated decisions). Then **Close round**.
    (Do steps 4–5 before this: a closed round accepts no more reviews.)
@@ -85,8 +89,11 @@ before its review.
 12. **Analytics and audit.** Analyst View and the heatmap ("Open these alerts in the queue");
     `admin01` → **Audit Log** (zones, import, round, checkpoint, model activation).
 
-Docker (option 2 below) also starts empty, but it creates only three accounts (`admin`, `lead`, `analyst`).
-For the blind review in step 5, add a second analyst in **Users and Roles** first.
+Docker (option 2 below) also starts empty, but it creates only three accounts (`admin`, `lead`, `analyst`), and
+`b1-feedback-sample.csv` (step 7) is written for `analyst01` and `analyst02`. To run the same demo on Docker, set
+`TRIAGEKITE_ANALYST_USERNAME=analyst01` in `.env` before the first start (or run `docker compose down -v` to start
+again), then add `analyst02` as a Security Analyst in **Users and Roles** before step 5. Otherwise Import
+decisions rejects the rows of the missing analyst, and Round Quality shows 0 double-reviewed alerts and N/A.
 
 ## Ways to run it
 

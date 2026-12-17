@@ -104,6 +104,8 @@
 .aq-sig .aq-badge { display: block; margin-top: 4px; }
 .aq-badge-suggests-fp { background: #eceff3; color: #3f4a57; border: 1px dashed #9ca6b0; }
 .aq-badge-low-support { background: #fff4dc; color: #7a4d0e; }
+.aq-badge-double { background: #e7f3ee; color: #22603f; }
+.aq-round-scope { margin: 0 0 12px; }
 .aq-active .aq-back { margin-left: auto; font-size: 13px; }
 
 /* C-AV-06: Priorities updated banner, What changed panel (wireframe 13) and the Refresh message (wireframe 14) */

@@ -5,6 +5,8 @@ from .test_learning import b1, trained  # noqa: F401  (b1 is a fixture)
 def test_queue_keeps_its_order_until_refresh(b1, api):
     admin, r1, _ = b1
     analyst, lead = api("analyst01"), api("senior01")
+    # Close R1 first: while it is open the analyst sees only B1 (B-SF-01), and closing it adds B2 to the queue.
+    assert admin.post(f"/api/rounds/{r1['id']}/close").status_code == 200
     first = analyst.get("/api/alerts?page_size=100").json()  # the first visit fixes this user's scoring time
     assert first["update"]["pending"] is False
     order_before = [i["id"] for i in first["items"]]
