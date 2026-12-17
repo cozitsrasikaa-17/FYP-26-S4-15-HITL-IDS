@@ -236,7 +236,6 @@
 }
 
 /* Banner on pages whose API is not built yet */
-.workspace-sample-notice { margin: 12px 24px 0; padding: 8px 12px; border: 1px dashed #c08a1e; border-radius: 6px; background: #fff8e6; color: #614b1e; font-size: 13px; }
 .workspace-code-cell { font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .workspace-section-gap { margin-top: 18px; }

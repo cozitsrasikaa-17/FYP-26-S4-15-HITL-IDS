@@ -216,7 +216,7 @@ function AlertVolume({ series, ticks, onOpenInterval }) {
   )
 }
 
-export default function Overview({ data, range, role, onRangeChange, onOpenQueue, onOpenInterval, demoCharts, previewControl }) {
+export default function Overview({ data, range, role, onRangeChange, onOpenQueue, onOpenInterval, charts }) {
   const reviewRows = statuses.map((status) => ({ ...status, count: data.review_status_counts[status.id.replace('-', '_')] ?? 0 }))
   const severityRows = severities.map((row) => ({ ...row, count: data.severity_counts[row.id] ?? 0 }))
   const total = data.total_alerts
@@ -234,12 +234,11 @@ export default function Overview({ data, range, role, onRangeChange, onOpenQueue
               <button key={id} type="button" aria-pressed={range === id} onClick={() => onRangeChange(id)}>{label}</button>
             ))}
           </div>}
-          {previewControl}
         </div>
       </div>
 
       <dl className="overview-metrics" data-empty={!total}>
-        <MetricCard label="Total alerts" value={total} detail={total ? rangeCaption : ''} color="var(--ov-blue)" trend={demoCharts?.trends.total} />
+        <MetricCard label="Total alerts" value={total} detail={total ? rangeCaption : ''} color="var(--ov-blue)" trend={charts?.trends.total} />
         {reviewRows.map(({ id, label, color, count }) => (
           <MetricCard
             key={id}
@@ -247,29 +246,29 @@ export default function Overview({ data, range, role, onRangeChange, onOpenQueue
             value={count}
             detail={total ? `${((count / total) * 100).toFixed(1)}% of total` : ''}
             color={id === 'unreviewed' ? 'var(--ov-amber)' : color}
-            trend={demoCharts?.trends[id]}
+            trend={charts?.trends[id]}
           />
         ))}
       </dl>
 
       {total ? (
         <>
-          {demoCharts && <Panel
+          {charts && <Panel
             title="Alert Volume Over Time"
             description="Alerts per hour · replayed capture days, event time (UTC) · circled hours are above median + 3×MAD"
             action={<div className="overview-volume-legend"><span>Alerts per hour</span><span>Outlier</span></div>}
           >
-            <AlertVolume series={demoCharts.alertVolume} ticks={demoCharts.volumeTicks} onOpenInterval={onOpenInterval} />
+            <AlertVolume series={charts.alertVolume} ticks={charts.volumeTicks} onOpenInterval={onOpenInterval} />
           </Panel>}
-          <div className="overview-distributions" data-signatures={Boolean(demoCharts)}>
+          <div className="overview-distributions" data-signatures={Boolean(charts)}>
             <Panel title="By original severity">
               <DistributionDonut rows={severityRows} value={number.format(total)} caption="alerts" onSelect={queueAction('severity')} />
             </Panel>
             <Panel title="By category">
               <BarRows rows={data.category_counts.map(({ category, count }) => ({ id: category, label: category, count, color: 'var(--ov-blue)' }))} onSelect={queueAction('category')} />
             </Panel>
-            {demoCharts && <Panel title="Top signatures">
-              <BarRows rows={demoCharts.topSignatures.map((row) => ({ ...row, color: 'var(--ov-sky)' }))} onSelect={queueAction('signature')} />
+            {charts && <Panel title="Top signatures">
+              <BarRows rows={charts.topSignatures.map((row) => ({ ...row, color: 'var(--ov-sky)' }))} onSelect={queueAction('signature')} />
             </Panel>}
             <Panel title="By review status">
               <DistributionDonut rows={reviewRows} value={`${Math.round((reviewed / total) * 100)}%`} caption="reviewed" onSelect={queueAction('reviewStatus')} />

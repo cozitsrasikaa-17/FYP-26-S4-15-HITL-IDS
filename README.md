@@ -88,10 +88,6 @@ sample data, then opens http://localhost:5180. For an empty start with the `Demo
 first-time setup in **Demo** above instead. Details and the M6 demo (CSV decisions → checkpoint → model v1 →
 rank B2) are in `backend/README.md`.
 
-Two pages (System States, Override Refusals) still show sample data because their API is not built yet. They
-have no menu item. In development they open with a "Sample data" notice; a production build (Docker, Vercel)
-hides them. Build with `VITE_SHOW_SAMPLES=true` to include them.
-
 ## 2. Local demo with Docker (PostgreSQL + Caddy)
 
 Needs Docker Desktop and Node.js 22+.

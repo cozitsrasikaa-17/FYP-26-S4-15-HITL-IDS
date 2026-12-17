@@ -1,3 +1,17 @@
+# Update 15: README demo steps; sample pages and leftover demo code removed
+
+| Request | What changed |
+| --- | --- |
+| README demo steps | Root `README.md` starts with **Demo (Windows, recommended)**: first-time setup that gives `admin01`, `analyst01`, `analyst02` and `senior01` the password `Demo-Pass-2026` with no forced change (`app.seed --accounts`), a reset before each demo, and the 12 demo steps from "No alerts yet" to Evaluation. Run options are now 1 `start.bat` / `start.sh`, 2 Docker, 3 Vercel. Menu paths corrected (Data Import, Analytics → Round Quality tab); test count 76. |
+| Sample pages removed | **System States** and **Override Refusals** showed fixed example data with a "not connected to the backend yet" notice and had no menu item. The real pages already show these states with real data (idle sign-out, Access denied, Page not found, empty states, the Override dialog refusals). Removed with their routes, the "Sample data" notice and the `VITE_SHOW_SAMPLES` switch; the old addresses now show "Page not found". |
+| Leftover demo code removed | `workspaceDemo.js` (fake rows with "A-10…" IDs, kept in browser session storage on every page load but shown nowhere), the unused in-browser Network Zones page (`AdminData.jsx`, replaced earlier by `ZonesPage.jsx`) and two unused chart files (`DailyBreakdown.jsx`, `dailyBreakdown.js`). Role labels now live in `App.jsx`. Overview props renamed (`charts`), unused `previewControl` removed. Default access-denied text: "Your role cannot open this page." |
+
+Audit: every remaining page loads its data from the API; no page shows fixed example data; the backend has no placeholder endpoints. `/details` and `/evaluation/ranking` stay as redirects for old links.
+
+No API or migration change. Checks: 76 backend tests pass on SQLite and PostgreSQL 16; lint 0 warnings; build OK; the browser path passes; the two old addresses show "Page not found" and leave nothing in browser storage.
+
+---
+
 # Update 14: `python -m app.seed --accounts` for a demo that starts from "No alerts yet"
 
 | Request | What changed |

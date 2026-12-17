@@ -1,12 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { SystemStates, WorkspaceAccessDenied } from './AccountWorkspace.jsx'
-import { roles, useWorkspaceDemo } from './workspaceDemo.js'
+import { WorkspaceAccessDenied } from './AccountWorkspace.jsx'
 import { canOpen } from './auth.js'
+
+const ROLE_LABELS = { analyst: 'Security Analyst', lead: 'Senior Analyst / SOC Lead', admin: 'System Admin' }
 import { api, formatClock, MODEL_CHANGED, onSessionLost, setCsrfToken, setDisplayPreferences, useApi } from './api.js'
 import { ForcedPasswordChange } from './PasswordChange.jsx'
-import { isSamplePath, SHOW_SAMPLES } from './samples.js'
 import './App.css'
 import './Overview.css'
 import './Workspace.css'
@@ -16,7 +16,6 @@ const Overview = lazy(() => import('./Overview.jsx'))
 const Login = lazy(() => import('./Login.jsx'))
 const AlertQueue = lazy(() => import('./AlertQueue.jsx'))
 const AlertDetails = lazy(() => import('./AlertDetails.jsx'))
-const OverrideRefusals = lazy(() => import('./OverrideRefusals.jsx'))
 const MyProfile = lazyPage(() => import('./ProfilePage.jsx'), 'MyProfile')
 const PreferencesPage = lazyPage(() => import('./ProfilePage.jsx'), 'Preferences')
 const AnalyticsOverview = lazyPage(() => import('./AnalyticsPage.jsx'), 'AnalyticsOverview')
@@ -52,8 +51,8 @@ const AddUser = lazyPage(() => import('./UsersPage.jsx'), 'AddUser')
 const NetworkZones = lazyPage(() => import('./ZonesPage.jsx'), 'NetworkZones')
 
 // One menu per role, in the order of wireframes 01, 07 and 24. A nested array is a collapsible group.
-// Pages without a menu item (Alert Details, Round Quality Report via the Analytics tabs, Status History,
-// System States) stay reachable by link or URL.
+// Pages without a menu item (Alert Details, Round Quality Report via the Analytics tabs, Status History)
+// are reached by links from other pages.
 const roleMenus = {
   analyst: [['/', 'Overview'], ['/queue', 'Alert Queue'], ['/feedback-history', 'Feedback History'],
     ['/analytics', 'Analytics'], ['/profile', 'My Profile'], ['/preferences', 'Preferences']],
@@ -67,7 +66,7 @@ const roleMenus = {
     ['/admin/users', 'Users and Roles'], ['/admin/audit-log', 'Audit Log'], ['/profile', 'My Profile'], ['/preferences', 'Preferences']],
 }
 const otherTitles = [['/reports/round-quality', 'Round Quality Report'], ['/status-history', 'Status History'],
-  ['/analytics/before-after', 'Before / After'], ['/override-refusals', 'Override Refusals'], ['/system-states', 'System States']]
+  ['/analytics/before-after', 'Before / After']]
 const flatten = (items) => items.flatMap(([to, label]) => (Array.isArray(label) ? label : [[to, label]]))
 const navGroups = [['Workspace', [...new Map(Object.values(roleMenus).flatMap(flatten).concat(otherTitles)).entries()]]]
 const allNav = navGroups.flatMap(([, items]) => items)
@@ -86,8 +85,8 @@ function NavigationLinks({ items }) {
 
 function DashboardNavigation({ path, role }) {
   const navigate = useNavigate()
-  // Each role sees only its own menu (wireframe 01). Pages still on sample data are left out of production builds.
-  const show = ([to]) => canOpen(role, to) && (SHOW_SAMPLES || !isSamplePath(to))
+  // Each role sees only its own menu (wireframe 01).
+  const show = ([to]) => canOpen(role, to)
   const menu = (roleMenus[role] ?? []).map(([to, label]) => (Array.isArray(label) ? [to, label.filter(show)] : [to, label]))
     .filter(([to, label]) => (Array.isArray(label) ? label.length > 0 : show([to])))
   const visibleNav = flatten(menu)
@@ -125,10 +124,6 @@ function ModelStatus({ path }) {
   return <span className="overview-model-status" data-fallback="true" title={data.fallback}>Baseline fallback · no model</span>
 }
 
-function SampleDataNotice() {
-  return <p className="workspace-sample-notice" role="note">Sample data · this page is not connected to the backend yet.</p>
-}
-
 function LiveOverview({ role }) {
   const navigate = useNavigate()
   const { data, error, reload } = useApi('/overview?range=all')
@@ -153,7 +148,7 @@ function LiveOverview({ role }) {
     trends: data.trends, alertVolume: data.alert_volume, volumeTicks: data.volume_ticks,
     topSignatures: data.top_signatures.map(({ id, label, count }) => ({ id, label: label.replace(/^ET (SCAN|POLICY|INFO|DOS|DNS) /, ''), count })),
   }
-  return <Overview data={data} range="all" role={role} onOpenQueue={openQueue} onOpenInterval={openInterval} demoCharts={data.total_alerts ? charts : undefined} />
+  return <Overview data={data} range="all" role={role} onOpenQueue={openQueue} onOpenInterval={openInterval} charts={data.total_alerts ? charts : undefined} />
 }
 
 // A Security Analyst gets only the Overview tab (C-AN-01); the other views are Senior Analyst work.
@@ -175,16 +170,14 @@ export default function App() {
   const [session, setSession] = useState(undefined) // undefined: still asking the server
   const [loginReason, setLoginReason] = useState(null)
   const navigate = useNavigate()
-  const { data, commit } = useWorkspaceDemo()
   const { pathname } = useLocation()
   const path = pathname.replace(/\/$/, '') || '/'
   const role = session?.role
-  const actor = { ...roles[role], name: session?.display_name, username: session?.username, role }
+  const actor = { label: ROLE_LABELS[role], name: session?.display_name, username: session?.username, role }
   const denied = Boolean(role) && !canOpen(role, path)
   const isLogin = path === '/login'
   const title = isLogin ? 'Login' : pageTitles.find(([to]) => matchesRoute(path, to))?.[1] ?? 'Overview'
-  const isSample = isSamplePath(path)
-  const props = { data, commit, actor }
+  const props = { actor }
   const lastActivity = useRef(0)
   const reportedDenial = useRef('')
 
@@ -306,14 +299,12 @@ export default function App() {
         <DashboardNavigation path={path} role={role} />
       </aside>
       <div className="overview-workspace">
-        {isSample && !denied && SHOW_SAMPLES && <SampleDataNotice />}
         <Suspense fallback={<p className="workspace-page" role="status">Loading page…</p>}>
-          {!SHOW_SAMPLES && isSample ? <Navigate to="/" replace /> : denied ? <WorkspaceAccessDenied description={`Your role (${actor.label}) cannot open this page. Use the menu to open a page your role can use.`} /> : <Routes>
+          {denied ? <WorkspaceAccessDenied description={`Your role (${actor.label}) cannot open this page. Use the menu to open a page your role can use.`} /> : <Routes>
             <Route path="/" element={<LiveOverview role={role} />} />
             <Route path="/queue" element={<AlertQueue role={actor.role} />} />
             <Route path="/alerts/:alertId" element={<AlertDetails key={pathname} role={role} />} />
             <Route path="/details" element={<Navigate to="/queue" replace />} />
-            <Route path="/override-refusals" element={<OverrideRefusals />} />
             <Route path="/evaluation" element={page(Evaluation, leadPermission)} />
             <Route path="/evaluation/runs/:runId" element={page(EvaluationRun, leadPermission)} />
             <Route path="/evaluation/ranking" element={page(EvaluationRanking, leadPermission)} />
@@ -341,7 +332,6 @@ export default function App() {
             <Route path="/admin/rounds" element={page(ReviewRounds, adminPermission)} />
             <Route path="/preferences" element={<PreferencesPage user={session} onSaved={acceptSession} />} />
             <Route path="/profile" element={<MyProfile user={session} roleLabel={actor.label} />} />
-            <Route path="/system-states" element={page(SystemStates)} />
             <Route path="*" element={<WorkspaceAccessDenied title="Page not found" description="There is no page at this address." />} />
           </Routes>}
         </Suspense>

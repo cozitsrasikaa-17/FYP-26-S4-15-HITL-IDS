@@ -5,7 +5,6 @@ import { formatDayShort, formatRange, query, useApi } from './api.js'
 import { DateRangePicker } from './DateRangePicker.jsx'
 import { Button, EmptyState } from './WorkspaceUI.jsx'
 import './Analytics.css'
-import { isSamplePath, SHOW_SAMPLES } from './samples.js'
 
 const COLOURS = { 'Confirmed Threat': '#3b6ea8', 'False Positive': '#9ca3af', 'Needs Investigation': '#e0982e', Unclassified: '#9ca3af' }
 const SOURCES = [['simulated', 'Simulated'], ['real', 'Real'], ['all', 'All']]
@@ -26,7 +25,7 @@ export function AnalyticsTabBar({ role, current = 'overview' }) {
     ['analyst', 'Analyst View', '/analytics?view=analyst', ['lead']], // wireframe 46 · Senior only (C-AN-01 is the analyst's story)
     ['heatmap', 'Heatmap', '/analytics?view=heatmap', ['lead']],
     ['round-quality', 'Round Quality', '/reports/round-quality', ['lead']],
-  ].filter(([, , to, roles]) => (!roles || roles.includes(role)) && (SHOW_SAMPLES || !isSamplePath(to)))
+  ].filter(([, , , roles]) => !roles || roles.includes(role))
   return <nav className="an-tabs" aria-label="Analytics views">
     {tabs.map(([id, label, to]) => <Link key={id} to={to} aria-current={current === id ? 'page' : undefined}>{label}</Link>)}
   </nav>

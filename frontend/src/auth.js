@@ -13,7 +13,6 @@ export const routeRoles = {
   '/': everyone,
   '/queue': analyst,
   '/alerts': analyst,
-  '/override-refusals': analyst,
   '/status-history': analyst,
   '/feedback-history': analyst,
   '/analytics': analyst,
@@ -33,7 +32,6 @@ export const routeRoles = {
   '/admin/audit-log': admin,
   '/profile': everyone,
   '/preferences': everyone,
-  '/system-states': everyone,
 }
 
 export function allowedRoles(path) {
