@@ -1,7 +1,7 @@
 // Review Management for the Senior Analyst / SOC Lead: Conflicts and Adjudicate (wireframe 40), Assign Needs
 // Investigation (41), Candidate Recurring Groups (42) and Flagged Feedback (39). B-FH-02, B-FH-03, C-AV-08, NFR-SEC-13.
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, formatTime, useApi } from './api.js'
 import { HBars, StateBox } from './WireframeUI.jsx'
@@ -80,6 +80,10 @@ function ReviewCard({ record, label }) {
 export function Adjudicate() {
   const { alertId } = useParams()
   const navigate = useNavigate()
+  // Cancel and Save return to the page that opened this one (e.g. Analyst View); Conflicts by default.
+  const location = useLocation()
+  const back = location.state?.from ?? '/conflicts'
+  const backLabel = location.state?.fromLabel ?? 'Conflicts'
   const detail = useApi(`/alerts/${alertId}`)
   const feedback = useApi(`/alerts/${alertId}/feedback`)
   const similar = useApi(`/alerts/${alertId}/similar`)
@@ -105,7 +109,7 @@ export function Adjudicate() {
     setMessage(null)
     try {
       await api(`/alerts/${alertId}/feedback`, { method: 'POST', body: { ...form, confidence: 'High', adjudicate: true, status: 'Reviewed' } })
-      navigate('/conflicts', { replace: true })
+      navigate(back, { replace: true })
     } catch (failure) {
       setMessage({ tone: 'error', text: failure.message })
       setSaving(false)
@@ -113,7 +117,10 @@ export function Adjudicate() {
   }
   return <main className="wf-page">
     <h1>Review Management – Adjudicate #{a.id}</h1>
-    <ReviewTabs current="conflicts" />
+    <div className="ld-tabs-row">
+      <ReviewTabs current="conflicts" />
+      <Link className="ld-back-link" to={back}>← Back to {backLabel}</Link>
+    </div>
     <section className="wf-card ld-alert-head">
       <div><h2>#{a.id} · {a.signature}</h2>
         <p className="wf-sub">{a.src_ip}{a.src_port != null ? `:${a.src_port}` : ''} → {a.dest_ip}{a.dest_port != null ? `:${a.dest_port}` : ''} · {utc(a.event_time)} · {reviews[0] ? `round ${reviews[0].round}` : ''} · priority {Math.round(s.effective)} (base {Math.round(s.s_base)})</p></div>
@@ -152,7 +159,7 @@ export function Adjudicate() {
         <textarea id="adj-note" rows={3} value={form.notes} disabled={!info.can_adjudicate} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
         <p className="wf-muted">Saved as an Adjudication by you. Both earlier decisions are kept, and this decision becomes the learning label.</p>
         <Message value={message} />
-        <div className="wf-actions"><button type="button" className="wf-button" onClick={() => navigate('/conflicts')}>Cancel</button>
+        <div className="wf-actions"><button type="button" className="wf-button" onClick={() => navigate(back)}>Cancel</button>
           <button type="submit" className="wf-button primary" disabled={saving || !info.can_adjudicate}>Save adjudication</button></div>
       </form>
     </div>

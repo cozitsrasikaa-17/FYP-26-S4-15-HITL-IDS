@@ -71,6 +71,12 @@ imports:                        # P-26 (URS)
   batches: ["B0", "B1", "B2", "B3", "B4", "B5"]
   holdout_batch: "B5"           # never reviewed (URS 11.3)
 
+activity_outlier:               # P-29 (TEAM TO CONFIRM: add to the URS register). Activity charts (Overview, Alert Queue,
+  # Alert Details, Data Import, Analytics) circle a count above median + mad_multiplier × MAD, with MAD counted as at
+  # least min_mad so a flat series does not mark every small bump. Display only: never used for scoring or learning.
+  mad_multiplier: 3
+  min_mad: 1
+
 evaluation:                     # P-28
   # Set to true (or TK_CONFIG_FROZEN=1) when the formal evaluation configuration is frozen:
   # scoring weights can then no longer be edited until the evaluation is complete (C-SC-02).

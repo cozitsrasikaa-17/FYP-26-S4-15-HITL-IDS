@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import re
-import statistics
 from collections import Counter
 from datetime import timedelta
 from pathlib import PurePath
@@ -11,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import outliers
 from ..config import settings
 from ..db import get_db, iso
 from ..deps import ADMIN, audit, require_roles
@@ -76,9 +76,8 @@ def minute_activity(db: Session, import_id: int) -> dict | None:
     first, last = min(counts), max(counts)
     span = int((last - first).total_seconds() // 60) + 1
     series = [counts.get(first + timedelta(minutes=m), 0) for m in range(span)] if span <= 200_000 else sorted(counts.values())
-    median = statistics.median(series)
-    mad = statistics.median(abs(v - median) for v in series)
-    threshold = round(median + 3 * max(mad, 1), 1)
+    stats = outliers.threshold(series)  # P-29
+    median, mad, threshold = stats["median"], stats["mad"], stats["threshold"]
     peak = max(counts, key=lambda t: (counts[t], -t.timestamp()))
     start = max(first, min(peak - timedelta(minutes=9), last - timedelta(minutes=19))) if span > 20 else first
     window = [{"time": iso(start + timedelta(minutes=m)), "count": counts.get(start + timedelta(minutes=m), 0)}

@@ -133,7 +133,7 @@ def test_evaluation_rules_metrics_and_insights(b1, api):
     overview = lead.get("/api/evaluation").json()
     assert overview["runs"][0]["batch"] == "B2" and overview["ground_truth"]["matched"] == up["matched"]
     csv_text = lead.get(f"/api/evaluation/runs/{result.json()['id']}/export.csv").text
-    assert "LYCOS-IDS2017 ground truth" in csv_text and "Adaptive priority" in csv_text
+    assert "ground truth (independent of analyst feedback)" in csv_text and "Adaptive priority" in csv_text
     assert lead.get("/api/evaluation/learning-curve").json()["points"] == []  # B5 only, after the freeze
     assert api("analyst01").get("/api/evaluation").status_code == 403
     # ML Insights, Before / After, Analyst View, Heatmap on live data

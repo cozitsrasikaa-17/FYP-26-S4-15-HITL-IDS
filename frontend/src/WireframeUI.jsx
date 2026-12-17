@@ -56,3 +56,8 @@ export function HBars({ rows, max, gate, gateLabel = '', labelWidth = 160, forma
     {gate != null && <div className="ad-gate-label" aria-hidden="true"><span style={{ left: `${(gate / top) * 100}%` }}>{gateLabel || format(gate)}</span></div>}
   </div>
 }
+
+// Key for the dashed red line on activity charts. It sits above the chart, so no label covers the curve.
+export function ThresholdKey({ children }) {
+  return <p className="threshold-key"><span className="threshold-key-line" aria-hidden="true" />{children}</p>
+}

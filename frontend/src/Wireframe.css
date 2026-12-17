@@ -245,3 +245,11 @@
 .wf-small-button.danger { color: #b42318; }
 .wf-small-button.danger:hover { border-color: #b42318; }
 .nz-row-actions .wf-small-button + .wf-small-button { margin-left: 6px; }
+
+.threshold-key { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; color: #9b2c22; font-size: 12px; }
+.threshold-key-line { flex: none; width: 22px; height: 0; border-top: 2px dashed #dc2626; }
+.ld-tabs-row { display: flex; align-items: center; gap: 16px; margin: 0 0 14px; }
+.ld-tabs-row .ld-tabs { margin: 0; }
+/* Same look as the queue's "← Back to Overview / Heatmap" link (AlertQueue.css .aq-back) */
+.ld-back-link { margin-left: auto; color: #1d4ed8; font-size: 13px; text-decoration: none; white-space: nowrap; }
+.ld-back-link:hover { text-decoration: underline; }

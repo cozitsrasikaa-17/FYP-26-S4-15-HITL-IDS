@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import './Overview.css'
+import { ThresholdKey } from './WireframeUI.jsx'
+import { outlierThreshold } from './api.js'
 
 const number = new Intl.NumberFormat('en')
 const captureDay = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -139,12 +141,6 @@ function DistributionDonut({ rows, value, caption, onSelect }) {
   )
 }
 
-function median(values) {
-  const sorted = values.toSorted((a, b) => a - b)
-  const middle = Math.floor(sorted.length / 2)
-  return (sorted[middle] + sorted[Math.floor((sorted.length - 1) / 2)]) / 2
-}
-
 function VolumeTooltip({ active, payload }) {
   const point = payload?.[0]?.payload
   if (!active || point?.count == null) return null
@@ -178,12 +174,12 @@ function gapCaption(ticks = []) {
 function AlertVolume({ series, ticks, onOpenInterval }) {
   const [pinned, setPinned] = useState(null)
   const counts = series.map(({ count }) => count).filter((count) => count != null)
-  const midpoint = median(counts)
-  const threshold = Math.round(midpoint + 3 * Math.max(1, median(counts.map((count) => Math.abs(count - midpoint))))) // MAD at least 1, as on every chart
+  const threshold = outlierThreshold(counts)  // P-29, the same rule on every activity chart
   const points = series.map((point) => ({ ...point, outlier: point.count > threshold }))
 
   return (
     <>
+      <ThresholdKey>Burst threshold: {threshold} alerts/hour (median + 3×MAD)</ThresholdKey>
       <div className="overview-volume-chart">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={points} margin={{ top: 10, right: 12, bottom: 2, left: 0 }} aria-label="Alerts per hour across capture days"
@@ -196,8 +192,7 @@ function AlertVolume({ series, ticks, onOpenInterval }) {
             <XAxis dataKey="time" type="number" domain={['dataMin', 'dataMax']} ticks={ticks} tickFormatter={(time) => captureDay.format(time)} tickLine={false} tickMargin={8} fontSize={11} />
             <YAxis tickLine={false} axisLine={false} width={33} fontSize={11} allowDecimals={false} />
             <Tooltip content={<VolumeTooltip />} />
-            <ReferenceLine y={threshold} stroke="var(--ov-red)" strokeDasharray="4 3"
-              label={{ value: `median + 3×MAD (${threshold})`, position: 'insideTopLeft', fill: 'var(--ov-red)', fontSize: 11 }} />
+            <ReferenceLine y={threshold} stroke="var(--ov-red)" strokeDasharray="4 3" />
             {pinned && <ReferenceLine x={pinned.time} stroke="var(--ov-red)" strokeDasharray="3 3" />}
             <Area dataKey="count" type="linear" fill="var(--ov-blue)" fillOpacity={.16} stroke="var(--ov-blue)" strokeWidth={2} dot={<VolumeOutlier />} isAnimationActive={false} connectNulls={false} />
           </AreaChart>
@@ -255,7 +250,7 @@ export default function Overview({ data, range, role, onRangeChange, onOpenQueue
         <>
           {charts && <Panel
             title="Alert Volume Over Time"
-            description="Alerts per hour · replayed capture days, event time (UTC) · circled hours are above median + 3×MAD"
+            description="Alerts per hour · replayed capture days, event time (UTC) · circled hours are above the burst threshold"
             action={<div className="overview-volume-legend"><span>Alerts per hour</span><span>Outlier</span></div>}
           >
             <AlertVolume series={charts.alertVolume} ticks={charts.volumeTicks} onOpenInterval={onOpenInterval} />

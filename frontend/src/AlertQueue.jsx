@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Area, AreaChart, CartesianGrid, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Check, Info, Search, X } from 'lucide-react';
-import { announceModelChange, api, displayPreferences, HIGH_PRIORITY, formatClock, formatDay, query, useApi } from './api.js';
+import { announceModelChange, api, displayPreferences, HIGH_PRIORITY, formatClock, formatDay, outlierThreshold, query, useApi } from './api.js';
 import { SidePanel } from './WorkspaceUI.jsx';
-import { Pager } from './WireframeUI.jsx';
+import { Pager, ThresholdKey } from './WireframeUI.jsx';
 import './AlertQueue.css';
 
 // All queue state lives in the URL, so filters survive opening an alert and coming back,
@@ -19,11 +19,6 @@ const modelHints = alert => (alert.badges ?? []).filter(badge => badge.kind !== 
 const CLASSIFICATIONS = ['Confirmed Threat', 'False Positive', 'Needs Investigation', 'Conflicting', 'Unclassified'];
 const ROWS = [10, 25, 50, 100];
 
-const medianOf = values => {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-};
 const hourLabel = hour => `${String(hour).padStart(2, '0')}:00`;
 const dayLabel = day => `${new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })} ${formatDay(day)}`;
 const endpoint = (ip, port) => (port == null ? ip : `${ip.includes(':') ? `[${ip}]` : ip}:${port}`);
@@ -149,16 +144,17 @@ export default function AlertQueue({ role = 'analyst' }) {
   }
 
   const counts = useMemo(() => histogram.data?.counts ?? Array(24).fill(0), [histogram.data]);
-  const median = medianOf(counts);
-  // Same rule as the Overview, import and source charts: MAD counts as at least 1, so a few alerts in an
-  // otherwise empty day are not each called a burst.
-  const spikeThreshold = Math.round(median + 3 * Math.max(1, medianOf(counts.map(count => Math.abs(count - median)))));
+  // P-29, the same rule as the Overview, import and source charts (MAD counted as at least 1).
+  const spikeThreshold = outlierThreshold(counts);
   const yMax = Math.max(10, Math.ceil(Math.max(...counts) / 50) * 50);
 
   const data = list.data;
   const items = data?.items ?? [];
   const hasFilters = FILTER_KEYS.some(key => (key === 'assigned' ? filters.assigned : get(key)));
   const fromOverview = get('from') === 'overview';  // Back to Overview only when the Overview opened this view (PUM 4.4.2)
+  // Back to Heatmap reopens the cell that opened this view (signature × source zone, same checkpoint).
+  const fromHeatmap = get('from') === 'heatmap';
+  const heatmapBack = `/analytics${query({ view: 'heatmap', cp: get('cp'), sig: get('q'), zone: get('src_zone') })}`;
   const inInterval = hour !== null && Boolean(day);
   const total = data?.total ?? 0;
   // Wireframes 11 and 15: the first number and the count line follow the filter that defines the view.
@@ -177,7 +173,7 @@ export default function AlertQueue({ role = 'analyst' }) {
 
   function clearFilters() {
     const next = new URLSearchParams();
-    ['order', 'dir', 'rows', 'day', 'from'].forEach(key => { if (params.get(key)) next.set(key, params.get(key)); });
+    ['order', 'dir', 'rows', 'day', 'from', 'cp'].forEach(key => { if (params.get(key)) next.set(key, params.get(key)); });
     setParams(next, { replace: true });
   }
 
@@ -198,7 +194,7 @@ export default function AlertQueue({ role = 'analyst' }) {
 
       {data?.fallback?.active && (
         <p className="aq-fallback" role="status">
-          ⚠ Baseline fallback: {data.fallback.reason.toLowerCase()}. Priority uses the baseline score S_base until a model passes validation and is activated. No alert is hidden.
+          ⚠ Baseline fallback: {data.fallback.reason}. Priority uses the base score until a model passes validation and is activated. No alert is hidden.
         </p>
       )}
 
@@ -212,6 +208,7 @@ export default function AlertQueue({ role = 'analyst' }) {
               <button type="button" aria-label="Next day with alerts" disabled={dayIndex < 0 || dayIndex >= days.length - 1} onClick={() => update({ day: days[dayIndex + 1], hour: null })}>›</button>
             </div> : <span className="aq-day-none">No alerts yet</span>}
           </div>
+          {counts.some(Boolean) && <ThresholdKey>Burst threshold: {spikeThreshold} alerts/hour (median + 3×MAD) · circled hours are above it</ThresholdKey>}
           <div className="aq-chart">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={counts.map((count, index) => ({ hour: index, count }))} margin={{ top: 8, right: 10, bottom: 0, left: -22 }}
@@ -225,8 +222,7 @@ export default function AlertQueue({ role = 'analyst' }) {
                 <YAxis domain={[0, yMax]} ticks={[0, yMax / 2, yMax]} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
                 <Tooltip labelFormatter={v => `${hourLabel(v)}–${hourLabel((v + 1) % 24)} UTC · click to filter`} formatter={v => [v, 'Alerts']} />
                 {hour !== null && <ReferenceArea x1={hour} x2={Math.min(hour + 1, 23)} fill="#1d4ed8" fillOpacity={0.25} ifOverflow="visible" />}
-                {counts.some(Boolean) && <ReferenceLine y={spikeThreshold} stroke="#dc2626" strokeDasharray="4 3"
-                  label={{ value: `median + 3×MAD (${spikeThreshold})`, position: 'insideTopLeft', fill: '#dc2626', fontSize: 10 }} />}
+                {counts.some(Boolean) && <ReferenceLine y={spikeThreshold} stroke="#dc2626" strokeDasharray="4 3" />}
                 <Area type="linear" dataKey="count" stroke="#2f6db5" strokeWidth={1.5} fill="#dbe5f3" isAnimationActive={false}
                   dot={({ cx, cy, payload, index }) => payload.count > spikeThreshold
                     ? <circle key={index} cx={cx} cy={cy} r={6} fill="#fff" stroke="#dc2626" strokeWidth={2} /> : <g key={index} />}
@@ -290,7 +286,7 @@ export default function AlertQueue({ role = 'analyst' }) {
         <span>Round {data.round_scope.rounds.join(', ')} is open: this queue lists batch {data.round_scope.batches.join(', ')} only.
           Search an alert ID (for example #400) to open an alert from another batch.</span></p>}
 
-      {(hasFilters || fromOverview) && (
+      {(hasFilters || fromOverview || fromHeatmap) && (
         <div className="aq-active">
           {hasFilters && <>
             <span>Active filters</span>
@@ -305,6 +301,7 @@ export default function AlertQueue({ role = 'analyst' }) {
             <button type="button" className="aq-link" onClick={clearFilters}>Clear all</button>
           </>}
           {fromOverview && <Link className="aq-link aq-back" to="/">← Back to Overview</Link>}
+          {fromHeatmap && <Link className="aq-link aq-back" to={heatmapBack}>← Back to Heatmap</Link>}
         </div>
       )}
 

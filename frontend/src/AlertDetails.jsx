@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Area, CartesianGrid, ComposedChart, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api, formatClock, formatDayShort, formatTime, HIGH_PRIORITY, useApi } from './api.js';
 import { Modal, SidePanel } from './WorkspaceUI.jsx';
-import { StateBox, StatusPill } from './WireframeUI.jsx';
+import { StateBox, StatusPill, ThresholdKey } from './WireframeUI.jsx';
 import './AlertDetails.css';
 
 // Reason codes per classification (B-CL-02). The API enforces the same list.
@@ -156,6 +156,7 @@ function SourceActivity({ state }) {
       {error ? <StateBox title="Could not load source activity" onRetry={reload} />
         : !data ? <p className="wf-muted">Loading…</p>
         : <>
+          <ThresholdKey>Burst threshold: {data.threshold} alerts/hour from this address (median + 3×MAD)</ThresholdKey>
           <div style={{ height: 170 }}>
             <ResponsiveContainer>
               <ComposedChart data={data.hours} margin={{ top: 18, right: 12, bottom: 0, left: -20 }}>
@@ -164,8 +165,7 @@ function SourceActivity({ state }) {
                 <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} />
                 <Tooltip labelFormatter={h => `${String(h).padStart(2, '0')}:00–${String(h).padStart(2, '0')}:59 UTC`} formatter={value => [value, 'Alerts']} />
                 <Area dataKey="count" stroke="#3b6ea8" strokeWidth={2} fill="#dbe4ef" isAnimationActive={false} />
-                <ReferenceLine y={data.threshold} stroke="#c0392b" strokeDasharray="5 4"
-                  label={{ value: `normal ≤ median + 3×MAD (${data.threshold})`, position: 'insideBottomLeft', fill: '#c0392b', fontSize: 11 }} />
+                <ReferenceLine y={data.threshold} stroke="#c0392b" strokeDasharray="5 4" />
                 <ReferenceLine x={data.hour_of_alert} stroke="#94a3b8" strokeDasharray="2 3" />
                 {data.hours.filter(h => h.burst).map(h => <ReferenceDot key={h.hour} x={h.hour} y={h.count} r={7} fill="#fff" stroke="#c0392b" strokeWidth={2} />)}
               </ComposedChart>
@@ -385,7 +385,8 @@ function ReviewPanel({ alert, feedback, role, onSaved }) {
       <div className="ad-review-head">
         <h2>Review</h2>
       </div>
-      {alert.double_review && alert.round?.status === 'Open' && <p className="override-banner" role="status">Double review: this alert is in the 20% sample of round {alert.round.label}. Another reviewer decides it independently; their decision stays hidden until the round closes.</p>}
+      {alert.double_review && alert.round?.status === 'Open' && <p className="wf-info ad-double" role="status"><span aria-hidden="true">ⓘ</span>
+        <span>Double review: this alert is in the 20% sample of round {alert.round.label}. Decide it on your own.</span></p>}
       {info?.holdout && <p className="override-banner" role="status">This alert belongs to the final evaluation holdout (B5) and cannot be reviewed.</p>}
       {info?.round_closed && !canAdjudicate && <p className="override-banner" role="status">Round {alert.round?.label} is closed. Decisions can no longer be added to it.</p>}
       {/* Status is separate from the classification, so it stays editable after a round closes (A06-FR02). */}

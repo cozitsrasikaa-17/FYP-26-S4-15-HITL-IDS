@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Bar, BarChart, Cell, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, formatTime, useApi } from './api.js'
-import { Pager, StateBox } from './WireframeUI.jsx'
+import { Pager, StateBox, ThresholdKey } from './WireframeUI.jsx'
 import { Modal } from './WorkspaceUI.jsx'
 
 const DEFAULT_MAX = 100 * 1024 * 1024
@@ -113,6 +113,7 @@ function PerMinute({ activity }) {
     <p className="wf-sub">{burst ? `Spike at ${hhmm(burst.start)}–${hhmm(burst.end)} · busiest minute ${hhmm(activity.peak.time)} with ${activity.peak.count}`
       : `No burst · busiest minute ${hhmm(activity.peak.time)} with ${activity.peak.count}`}
       {activity.span_minutes > 20 ? ` · file covers ${count(activity.span_minutes)} minutes` : ''}</p>
+    <ThresholdKey>Burst threshold: {activity.threshold} records/minute (median + 3×MAD) · red bars are above it</ThresholdKey>
     <div style={{ height: 230 }}>
       <ResponsiveContainer>
         <BarChart data={rows} margin={{ top: 22, right: 10, bottom: 0, left: -16 }} barCategoryGap={1}>
@@ -120,10 +121,8 @@ function PerMinute({ activity }) {
           <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11}
             domain={[0, (max) => Math.ceil(Math.max(max, activity.threshold) * 1.3)]} />
           <Tooltip formatter={(value) => [value, 'Alert records']} labelFormatter={(label) => `${label} UTC`} />
-          <ReferenceLine y={activity.threshold} stroke="#c0392b" strokeDasharray="5 4"
-            label={{ value: `median + 3×MAD (${activity.threshold}/min)`, position: 'insideBottomLeft', fill: '#c0392b', fontSize: 11 }} />
-          {burst && <ReferenceLine x={hhmm(burst.start)} stroke="#c0392b" strokeDasharray="4 3"
-            label={{ value: 'burst (> median + 3×MAD)', position: rows.findIndex((row) => row.label === hhmm(burst.start)) < 10 ? 'insideTopLeft' : 'insideTopRight', fill: '#c0392b', fontSize: 11 }} />}
+          <ReferenceLine y={activity.threshold} stroke="#c0392b" strokeDasharray="5 4" />
+          {burst && <ReferenceLine x={hhmm(burst.start)} stroke="#c0392b" strokeDasharray="4 3" />}
           <Bar dataKey="count" isAnimationActive={false}>{rows.map((row) => <Cell key={row.time} fill={row.burst ? '#c0392b' : '#3b6ea8'} />)}</Bar>
         </BarChart>
       </ResponsiveContainer>

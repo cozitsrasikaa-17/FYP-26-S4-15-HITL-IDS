@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import statistics
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 
@@ -11,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, cast, func, or_, select, String
 from sqlalchemy.orm import Session
 
+from .. import outliers
 from ..config import settings
 from ..db import get_db, iso, utcnow
 from ..deps import ANALYSTS, audit, require_roles
@@ -29,7 +29,7 @@ def fallback_info(db: Session) -> dict:
     if status["active"]:
         return {"active": False, "reason": None, "message": None}
     return {"active": True, "reason": status["fallback"],
-            "message": "Priority uses the baseline score S_base until a validated model is active."}
+            "message": "Priority uses the base score (S_base) until a validated model is active."}
 
 
 def badges(alert: Alert, model_on: bool) -> list[dict]:
@@ -287,22 +287,24 @@ def facets(_user: User = Depends(require_roles(*ANALYSTS)), db: Session = Depend
 @router.get("/histogram")
 def histogram(
     day: str | None = None, q: str | None = Query(None, max_length=200), severity: int | None = Query(None, ge=1, le=3),
-    status: str | None = None, category: str | None = None,
+    status: str | None = None, category: str | None = None, src_zone: str | None = Query(None, max_length=64),
     user: User = Depends(require_roles(*ANALYSTS)), db: Session = Depends(get_db),
 ) -> dict:
-    """Alerts per hour for one UTC day (wireframes 10-11). Defaults to the day of the newest alert. Same round
-    scope as the queue (B-SF-01), so the chart matches the rows below it."""
+    """Alerts per hour for one UTC day (wireframes 10-11), with the same filters and round scope (B-SF-01) as the
+    queue, so the chart matches the rows below it. Opens on the newest day with a matching alert; the day arrows
+    step through days with matches (every day if nothing matches)."""
     where = filtered(q, severity, status, category, None, None)
     stmt = select(Alert.event_time)
     if where is not None:
         stmt = stmt.where(where)
+    if src_zone:
+        stmt = stmt.where(Alert.src_zone == src_zone)
     scope = round_scope(db, user, q)
-    if scope:
-        stmt = stmt.where(Alert.batch_label.in_(scope["batches"]))
     all_times = select(Alert.event_time)
     if scope:
+        stmt = stmt.where(Alert.batch_label.in_(scope["batches"]))
         all_times = all_times.where(Alert.batch_label.in_(scope["batches"]))
-    days = sorted({t.date().isoformat() for t in db.scalars(all_times)})
+    days = sorted({t.date().isoformat() for t in db.scalars(stmt)}) or sorted({t.date().isoformat() for t in db.scalars(all_times)})
     if not days:
         return {"day": None, "days": [], "counts": [0] * 24}
     chosen = day if day in days else days[-1]
@@ -428,9 +430,8 @@ def source_activity(alert_id: int, _user: User = Depends(require_roles(*ANALYSTS
     hours = [0] * 24
     for t in times:
         hours[t.hour] += 1
-    median = statistics.median(hours)
-    mad = statistics.median(abs(v - median) for v in hours)
-    threshold = round(median + 3 * max(mad, 1), 1)
+    stats = outliers.threshold(hours)  # P-29
+    median, mad, threshold = stats["median"], stats["mad"], stats["threshold"]
     bursts = [h for h, v in enumerate(hours) if v > threshold]
     return {"src_ip": alert.src_ip, "day": day.date().isoformat(), "hour_of_alert": alert.event_time.hour,
             "hours": [{"hour": h, "count": v, "burst": h in bursts} for h, v in enumerate(hours)],

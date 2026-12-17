@@ -37,7 +37,7 @@ function GroundTruth({ data, reload }) {
   const gt = data.ground_truth
   return <section className="wf-card ld-gt">
     <h2>Ground truth</h2>
-    <p className="wf-sub">LYCOS-IDS2017 labels, CSV with label (malicious / benign) and flow_id or src_ip, src_port, dest_ip, dest_port. Used only here, never for training.
+    <p className="wf-sub">Ground-truth labels (LYCOS-IDS2017 for the corpus; the sample file in sample_data is synthetic), CSV with label (malicious / benign) and flow_id or src_ip, src_port, dest_ip, dest_port. Used only here, never for training.
       A new file replaces the one in use for later runs; earlier runs keep the file they used.</p>
     <div className="ld-gt-row">
       <p>{gt ? <><b>In use:</b> {gt.file_name} · {gt.matched} alerts matched · {gt.ambiguous} ambiguous · loaded by {gt.uploaded_by}, {formatTime(gt.created_at, { timeZone: 'UTC' })}</> : 'No ground-truth file loaded yet.'}</p>
@@ -53,7 +53,7 @@ function Results({ run }) {
   return <>
     <div className="ld-wide-narrow" style={{ marginTop: 0 }}>
       <section className="wf-card"><h2>Recall vs alerts reviewed</h2>
-        <p className="wf-sub">Matched alerts only ({r.matched}) · {r.malicious} malicious by LYCOS label (ground truth)</p>
+        <p className="wf-sub">Matched alerts only ({r.matched}) · {r.malicious} malicious by ground-truth label</p>
         <ResponsiveContainer width="100%" height={330}>
           <LineChart data={curve} margin={{ top: 10, right: 16, left: -8, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="#eef0f2" strokeDasharray="4 4" />
@@ -67,7 +67,7 @@ function Results({ run }) {
       </section>
       <section className="wf-card"><h2>Precision@20</h2>
         <HBars labelWidth={90} max={1} format={num} rows={['severity', 'baseline', 'adaptive'].map((c) => ({ label: { severity: 'Severity', baseline: 'Baseline', adaptive: 'Adaptive' }[c], value: r.metrics[c].precision20, tone: c === 'severity' ? 'grey' : c === 'baseline' ? 'mid' : '' }))} />
-        <p>Adaptive ranking puts {r.metrics.adaptive.top20_malicious ?? 0} malicious alerts (LYCOS label) in its top 20; the baseline puts {r.metrics.baseline.top20_malicious ?? 0}.</p>
+        <p>Adaptive ranking puts {r.metrics.adaptive.top20_malicious ?? 0} malicious alerts (ground-truth label) in its top 20; the baseline puts {r.metrics.baseline.top20_malicious ?? 0}.</p>
       </section>
     </div>
     <div className="wf-table-wrap" style={{ marginTop: 16 }}><table className="wf-table">
@@ -76,7 +76,7 @@ function Results({ run }) {
         <td>{NAMES[c]}{c === 'adaptive' ? ` (${run.model_version ?? 'baseline fallback'})` : ''}</td><td>{num(r.metrics[c].precision20)}</td>
         <td>{effort(r.metrics[c], r.matched)}{r.metrics[c].reason ? ` · ${r.metrics[c].reason}` : ''}</td><td>{r.matched}</td></tr>)}</tbody>
     </table></div>
-    <p className="ld-note">Batch {run.batch} · the same {r.matched} matched alerts in every figure. Effort = alerts reviewed to find 90% of the {r.malicious} malicious alerts. Labels: LYCOS-IDS2017 ground truth.</p>
+    <p className="ld-note">Batch {run.batch} · the same {r.matched} matched alerts in every figure. Effort = alerts reviewed to find 90% of the {r.malicious} malicious alerts. Labels: ground-truth file {r.ground_truth?.file ?? 'in use'}.</p>
   </>
 }
 
@@ -97,7 +97,7 @@ function RunDetails({ run }) {
       <tbody>{['severity', 'baseline', 'adaptive'].map((c) => <tr key={c}><td>{NAMES[c]}{c === 'adaptive' ? ` (${run.model_version ?? 'baseline fallback'})` : ''}</td>
         <td>{num(r.metrics[c].precision20)}</td><td>{effort(r.metrics[c], r.matched)}</td><td>{r.metrics[c].reason ?? ''}</td></tr>)}</tbody>
     </table></div>
-    <p className="ld-note">Matched alerts {r.matched} · malicious by LYCOS label: {r.malicious} · ground truth {r.ground_truth.file} · parameters {r.params_version}</p>
+    <p className="ld-note">Matched alerts {r.matched} · malicious by ground-truth label: {r.malicious} · ground truth {r.ground_truth.file} · parameters {r.params_version}</p>
     <div className="ld-two">
       <section className="wf-card"><h2>Match between file and ground truth</h2>
         <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
@@ -113,7 +113,7 @@ function RunDetails({ run }) {
           Top-20 ranking loss: <b>{r.top20_loss.length}</b> ranked lower · <Link to={runLink(run.id, 'ranking')}>list</Link><br />
           Severity-1 demotions: <b>{r.severity1_demotions}</b><br />
           Fallback events: <b>{r.fallback.baseline + r.fallback.low_support}</b> ({r.fallback.baseline} baseline fallback · {r.fallback.low_support} low model support)</p>
-        <p><b>Model errors</b><br />{e ? <>· vs ground truth (LYCOS): malicious predicted benign {frac(e.malicious_predicted_benign)} · benign predicted malicious {frac(e.benign_predicted_malicious)}<br />
+        <p><b>Model errors</b><br />{e ? <>· vs ground truth: malicious predicted benign {frac(e.malicious_predicted_benign)} · benign predicted malicious {frac(e.benign_predicted_malicious)}<br />
           · vs analyst labels: {e.analyst_labels ?? `Confirmed Threat agreement ${frac(e.ct_agreement)} · False Positive agreement ${frac(e.fp_agreement)}`}</> : 'N/A: no model was used (baseline fallback).'}</p>
       </section>
     </div>
@@ -122,7 +122,7 @@ function RunDetails({ run }) {
 
 function LossTable({ rows }) {
   return <div className="wf-table-wrap"><table className="wf-table">
-    <thead><tr><th>Alert</th><th>Signature</th><th>Rank (baseline)</th><th>Rank (adaptive)</th><th>Loss</th><th>LYCOS label</th></tr></thead>
+    <thead><tr><th>Alert</th><th>Signature</th><th>Rank (baseline)</th><th>Rank (adaptive)</th><th>Loss</th><th>Ground-truth label</th></tr></thead>
     <tbody>{rows.length ? rows.map((x) => <tr key={x.alert_id}><td><Link to={`/alerts/${x.alert_id}`}>#{x.alert_id}</Link></td><td>{x.signature}</td><td>#{x.rank_baseline}</td><td>#{x.rank_adaptive}</td>
       <td>▼ {x.loss}</td><td>{x.label === 'malicious' ? 'Malicious' : 'Benign'}</td></tr>) : <tr className="muted"><td colSpan={6}>None.</td></tr>}</tbody>
   </table></div>
@@ -164,7 +164,7 @@ function RankingChanges({ run }) {
       </section>
     </div>
     {r && <>
-      <h2 className="wf-section-title">Top-20 ranking loss (run #{run.id} · {run.batch}): {r.top20_loss.length} malicious alerts by LYCOS label moved out of the adaptive top 20</h2>
+      <h2 className="wf-section-title">Top-20 ranking loss (run #{run.id} · {run.batch}): {r.top20_loss.length} malicious alerts by ground-truth label moved out of the adaptive top 20</h2>
       <LossTable rows={r.top20_loss} />
       <h2 className="wf-section-title">Other demotions (not counted in the Top-20 loss)</h2>
       <LossTable rows={r.other_demotions} />

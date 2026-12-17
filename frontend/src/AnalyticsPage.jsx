@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { Info } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, Area, Cell } from 'recharts'
-import { formatDayShort, formatRange, query, useApi } from './api.js'
+import { formatDayShort, formatRange, outlierThreshold, query, useApi } from './api.js'
 import { DateRangePicker } from './DateRangePicker.jsx'
 import { Button, EmptyState } from './WorkspaceUI.jsx'
 import './Analytics.css'
@@ -11,12 +11,6 @@ const SOURCES = [['simulated', 'Simulated'], ['real', 'Real'], ['all', 'All']]
 const SLOW = 90
 const shortDay = (day, first) => (first ? formatDayShort(day) : day.slice(8, 10))
 const isoDay = (iso) => (iso ? iso.slice(0, 10) : '')
-const median = (values) => {
-  if (!values.length) return 0
-  const sorted = [...values].sort((x, y) => x - y)
-  const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
-}
 
 export function AnalyticsTabBar({ role, current = 'overview' }) {
   const tabs = [
@@ -69,7 +63,7 @@ export function AnalyticsOverview({ actor }) {
   const total = data.total_alerts || 1
   const days = data.reviews_per_day
   const counts = days.map((d) => d.count)
-  const threshold = Math.round(median(counts) + 3 * median(counts.map((c) => Math.abs(c - median(counts)))))
+  const threshold = outlierThreshold(counts)  // P-29, the same rule as the other activity charts
   const perDay = days.map((d, i) => ({ ...d, label: shortDay(d.date, i === 0), spike: d.count > threshold && d.count > 0 }))
   const classesPerDay = data.classifications_per_day.map((d, i) => ({ ...d, label: shortDay(d.date, i === 0) }))
   const bins = Array.from({ length: 12 }, (_, i) => ({ from: i * 10, count: 0 }))
@@ -109,8 +103,9 @@ export function AnalyticsOverview({ actor }) {
       {data.conflicting ? ` · ${data.conflicting} conflicting alert(s) count as Needs Investigation until adjudicated` : ''}</p>
 
     <div className="an-grid">
-      <Chart title="Reviews per day" subtitle="Dashed = 7-day average · circled = day above median + 3×MAD"
-        legend={<><span className="an-key" style={{ '--c': '#3b6ea8' }}>Reviews</span><span className="an-key an-key-dash">7-day avg</span></>}>
+      <Chart title="Reviews per day" subtitle="Grey dashed = 7-day average · circled = day above the busy-day threshold"
+        legend={<><span className="an-key" style={{ '--c': '#3b6ea8' }}>Reviews</span><span className="an-key an-key-dash">7-day avg</span>
+          {threshold > 0 && <span className="an-key an-key-dash an-key-red">Busy-day threshold: {threshold} reviews (median + 3×MAD)</span>}</>}>
         {noReviews ? <EmptyState title="No feedback in this period" /> : <div className="an-chart">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={perDay} margin={{ top: 10, right: 14, bottom: 0, left: -14 }}>
@@ -118,7 +113,7 @@ export function AnalyticsOverview({ actor }) {
               <XAxis dataKey="label" tickLine={false} fontSize={11} />
               <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={11} />
               <Tooltip labelFormatter={(_, p) => p?.[0]?.payload.date} />
-              {threshold > 0 && <ReferenceLine y={threshold} stroke="#dc2626" strokeDasharray="4 3" label={{ value: `median + 3×MAD (${threshold})`, position: 'insideTopLeft', fill: '#dc2626', fontSize: 11 }} />}
+              {threshold > 0 && <ReferenceLine y={threshold} stroke="#dc2626" strokeDasharray="4 3" />}
               <Area dataKey="count" name="Reviews" type="linear" stroke="#3b6ea8" strokeWidth={2} fill="#dbe5f3" isAnimationActive={false}
                 dot={({ cx, cy, payload, index }) => payload.spike ? <circle key={index} cx={cx} cy={cy} r={7} fill="none" stroke="#dc2626" strokeWidth={2} /> : <g key={index} />} />
               <Line dataKey="avg7" name="7-day avg" stroke="#9ca3af" strokeDasharray="5 4" dot={false} isAnimationActive={false} />

@@ -152,7 +152,7 @@ export function AnalystView() {
       </Card>
     </div>
     <div className="ld-two">
-      <Card title="Conflicting alerts per day" sub={`Dashed = review threshold (median + 3×MAD${data.threshold != null ? ` = ${data.threshold}` : ''})`}>
+      <Card title="Conflicting alerts per day" sub={`Dashed red = review threshold${data.threshold != null ? `: ${data.threshold} conflicts/day` : ''} (median + 3×MAD)`}>
         {data.conflicts_per_day.length ? <ResponsiveContainer width="100%" height={250}>
           <AreaChart data={data.conflicts_per_day} margin={{ top: 10, right: 12, left: -14, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="#eef0f2" /><XAxis dataKey="day" tickLine={false} tickFormatter={formatDayShort} /><YAxis allowDecimals={false} tickLine={false} /><Tooltip />
@@ -165,7 +165,7 @@ export function AnalystView() {
       <Card title="Adjudication work" sub={`${data.waiting.length} still need a decision${data.last_resolved ? ` · last resolved #${data.last_resolved.alert_id} by ${data.last_resolved.by}, ${utc(data.last_resolved.time)}` : ''}`}>
         <table className="wf-table"><thead><tr><th>Alert</th><th>Conflict</th><th>Waiting</th><th /></tr></thead>
           <tbody>{data.waiting.length ? data.waiting.slice(0, 8).map((w) => <tr key={w.alert_id}><td>#{w.alert_id}</td><td>Threat vs FP · {w.round}</td><td>{w.days} d</td>
-            <td><button type="button" className="wf-small-button" onClick={() => navigate(`/conflicts/${w.alert_id}`)}>Open</button></td></tr>)
+            <td><button type="button" className="wf-small-button" onClick={() => navigate(`/conflicts/${w.alert_id}`, { state: { from: '/analytics?view=analyst', fromLabel: 'Analyst View' } })}>Open</button></td></tr>)
             : <tr className="muted"><td colSpan={4}>No conflict is waiting.</td></tr>}</tbody></table>
       </Card>
     </div>
@@ -179,9 +179,19 @@ const shade = (rate) => SHADES[Math.min(SHADES.length - 1, Math.floor((rate / 0.
 
 export function Heatmap() {
   const navigate = useNavigate()
-  const [checkpoint, setCheckpoint] = useState('')
+  // The checkpoint and the chosen cell live in the address, so Back from the queue reopens the same cell.
+  const [params, setParams] = useSearchParams()
+  const checkpoint = params.get('cp') ?? ''
   // undefined = open the top hot spot (wireframe 47) · null = closed · object = the chosen cell
-  const [cell, setCell] = useState(undefined)
+  const cell = params.get('sig') && params.get('zone') ? { signature_id: Number(params.get('sig')), zone: params.get('zone') }
+    : params.get('cell') === 'closed' ? null : undefined
+  function change(values) {
+    const next = new URLSearchParams(params)
+    Object.entries(values).forEach(([key, value]) => (value === null || value === '' ? next.delete(key) : next.set(key, value)))
+    setParams(next, { replace: true })
+  }
+  const setCheckpoint = (value) => change({ cp: value, sig: null, zone: null, cell: null })
+  const setCell = (value) => change(value ? { sig: String(value.signature_id), zone: value.zone, cell: null } : { sig: null, zone: null, cell: 'closed' })
   const { data, error, reload } = useApi(`/insights/heatmap${query({ checkpoint, signature_id: cell?.signature_id, zone: cell?.zone, default_cell: cell === undefined ? 'true' : '' })}`)
   const title = 'Analytics – Heatmap Cell Details'
   if (error) return <Page title={title} tab="heatmap"><StateBox title="Could not load the heatmap" onRetry={reload} tall>{error.message}</StateBox></Page>
@@ -193,7 +203,7 @@ export function Heatmap() {
     <div className={d ? 'ld-wide-narrow ld-heat-layout' : ''} style={{ marginTop: 0 }}>
       <Card>
         <div className="wf-head"><h2 style={{ margin: 0 }}>Signatures by source zone</h2><span className="wf-spacer" />
-          <select aria-label="Checkpoint" value={checkpoint || data.checkpoint.id} onChange={(e) => { setCheckpoint(e.target.value); setCell(undefined) }}>
+          <select aria-label="Checkpoint" value={checkpoint || data.checkpoint.id} onChange={(e) => setCheckpoint(e.target.value)}>
             {data.checkpoints.map((c) => <option key={c.id} value={c.id}>Checkpoint: {c.model ? `${c.model} snapshot` : c.version} · cutoff {formatDay(c.cutoff.slice(0, 10))}</option>)}
           </select></div>
         <p className="wf-sub">Top {data.rows.length} signatures by number of alerts at the cutoff · each alert counted once. Cell = FP rate · eligible labels;
@@ -221,7 +231,7 @@ export function Heatmap() {
         <table className="wf-table"><thead><tr><th>Group</th><th>Labels</th></tr></thead>
           <tbody><tr><td>Resolved</td><td>{d.groups.resolved}</td></tr><tr><td>Needs Investigation</td><td>{d.groups.needs_investigation}</td></tr><tr><td>Conflicting</td><td>{d.groups.conflicting}</td></tr></tbody></table>
         <div className="wf-actions ld-cell-actions">
-          <button type="button" className="wf-button" title={`${d.signature} · ${d.zone}`} onClick={() => navigate(`/queue${query({ q: String(d.signature_id), src_zone: d.zone })}`)}>Open these alerts in the queue</button>
+          <button type="button" className="wf-button" title={`${d.signature} · ${d.zone}`} onClick={() => navigate(`/queue${query({ q: String(d.signature_id), src_zone: d.zone, from: 'heatmap', cp: checkpoint })}`)}>Open these alerts in the queue</button>
           <button type="button" className="wf-button" onClick={() => setCell(null)}>Close cell details</button>
         </div>
       </Card>
@@ -308,7 +318,8 @@ export function RoundQuality() {
       <h2 className="wf-section-title">Conflicting alerts in this round ({r.conflicts.length} Confirmed Threat vs False Positive · {r.conflicts.filter((c) => c.status === 'Adjudicated').length} adjudicated, {r.conflicts.filter((c) => c.status !== 'Adjudicated').length} pending)</h2>
       <div className="wf-table-wrap"><table className="wf-table">
         <thead><tr><th>Alert</th><th>Signature</th><th>Reviewer A</th><th>Reviewer B</th><th>Status</th></tr></thead>
-        <tbody>{r.conflicts.length ? r.conflicts.map((c) => <tr key={c.alert_id}><td><Link to={c.status === 'Adjudicated' ? `/alerts/${c.alert_id}` : `/conflicts/${c.alert_id}`}>#{c.alert_id}</Link></td>
+        <tbody>{r.conflicts.length ? r.conflicts.map((c) => <tr key={c.alert_id}><td><Link to={c.status === 'Adjudicated' ? `/alerts/${c.alert_id}` : `/conflicts/${c.alert_id}`}
+          state={{ from: '/reports/round-quality', fromLabel: 'Round Quality' }}>#{c.alert_id}</Link></td>
           <td>{c.signature}</td><td>{c.reviews[0]?.classification}</td><td>{c.reviews[1]?.classification}</td><td>{c.status}</td></tr>)
           : <tr className="muted"><td colSpan={5}>No conflicts in this round.</td></tr>}</tbody>
       </table></div>

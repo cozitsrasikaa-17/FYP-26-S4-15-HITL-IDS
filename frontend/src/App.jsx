@@ -5,7 +5,7 @@ import { WorkspaceAccessDenied } from './AccountWorkspace.jsx'
 import { canOpen } from './auth.js'
 
 const ROLE_LABELS = { analyst: 'Security Analyst', lead: 'Senior Analyst / SOC Lead', admin: 'System Admin' }
-import { api, formatClock, MODEL_CHANGED, onSessionLost, setCsrfToken, setDisplayPreferences, useApi } from './api.js'
+import { api, formatClock, MODEL_CHANGED, onSessionLost, setCsrfToken, setDisplayPreferences, setOutlierRule, useApi } from './api.js'
 import { ForcedPasswordChange } from './PasswordChange.jsx'
 import './App.css'
 import './Overview.css'
@@ -184,6 +184,7 @@ export default function App() {
   function acceptSession(user) {
     setCsrfToken(user.csrf_token)
     setDisplayPreferences(user.preferences)
+    setOutlierRule(user.outlier_rule)
     setSession(user)
   }
 

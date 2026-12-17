@@ -135,7 +135,7 @@ export function ModelVersions() {
 
   return <main className="wf-page">
     <h1>Model Versions</h1>
-    {!status.active && <p className="wf-info">ⓘ Baseline fallback · {status.fallback}. Priority = S_base until a validated model is activated.</p>}
+    {!status.active && <p className="wf-info">ⓘ Baseline fallback · {status.fallback}. Priority uses the base score (S_base) until a validated model is activated.</p>}
     {message && <p className={message.tone === 'error' ? 'ad-error' : 'ad-success'} role={message.tone === 'error' ? 'alert' : 'status'}>{message.text}</p>}
 
     <div className="wf-table-wrap"><table className="wf-table">
@@ -221,7 +221,7 @@ export function ModelCandidate() {
       <Step number={3} title="Validation" state={validated ? '✓ Validated' : `✗ ${m.status}`} tone={validated ? 'done' : 'failed'} />
       <Step number={4} title="Activation" state={isActive ? '✓ Active' : validated ? '○ Waiting' : '— Not possible'} tone={isActive ? 'done' : undefined} />
     </div>
-    <p className="wf-info">ⓘ {isActive ? `${name} is the active model.` : `The current model (${active?.version ?? 'baseline S_base'}) stays active until you ${restore ? 'restore' : 'activate'} ${name}. Activation checks the file hash, then re-scores the alerts.`}</p>
+    <p className="wf-info">ⓘ {isActive ? `${name} is the active model.` : `The current model (${active?.version ?? 'the base score, S_base'}) stays active until you ${restore ? 'restore' : 'activate'} ${name}. Activation checks the file hash, then re-scores the alerts.`}</p>
     {m.reason && !validated && <p className="ad-error">{m.reason}</p>}
     {failure && <p className="ad-error" role="alert">{failure}</p>}
     {result && <p className="ad-success" role="status">{result.model.version} is active. {result.summary.rose} alerts rose and {result.summary.fell} fell by 5 points or more; {result.summary.open_moved} of {result.summary.open_alerts} open alerts moved ({(result.summary.open_moved_share * 100).toFixed(1)}%). Analysts see the new order when they press Refresh.</p>}

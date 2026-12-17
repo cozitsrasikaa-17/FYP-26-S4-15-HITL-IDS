@@ -1,3 +1,36 @@
+# Update 18: activity-outlier rule as parameter P-29; back links in one style
+
+| Request | What changed |
+| --- | --- |
+| P-29 in the parameter file | The rule that circles unusually busy hours, minutes or days is now one parameter, `activity_outlier` (P-29) in `backend/config/params.yaml`: a count above median + `mad_multiplier` × max(MAD, `min_mad`), set to 3 and 1. It was written out separately in six places (three backend, three frontend). The backend uses `app/outliers.py`; the browser gets the same rule with the signed-in user (`/api/auth/me` → `outlier_rule`) and uses `outlierThreshold()` in `api.js`. Display only: never used for scoring or learning. **To do for the team:** add P-29 to the URS parameter register (Section 6.11.5); the file marks it TEAM TO CONFIRM. |
+| Same rule everywhere | Analytics → Reviews per day did not count MAD as at least 1, so with mostly empty days its threshold was 0 and no line was drawn. It now uses the shared rule like the other charts (for example "Busy-day threshold: 3 reviews"). Thresholds are rounded to one decimal everywhere. |
+| Back links | On the Adjudicate page, "← Back to Analyst View" (or Round Quality, or Conflicts) is the same blue link as "← Back to Heatmap" in the queue, on the right of the tab row. Alert Details keeps its "‹ Back to queue" button (wireframes 17 and 23). |
+
+API: `/api/auth/me` adds `outlier_rule`. No migration.
+
+Tests: new `test_outliers.py` (rule read from the parameter file, MAD floor, a changed parameter changes the threshold, the rule reaches the signed-in user). 83 backend tests pass on SQLite and PostgreSQL 16; lint 0 warnings; build OK; the browser path passes.
+
+---
+
+# Update 17: plain wording, chart keys, return paths, corrected sample ground truth
+
+| Request | What changed |
+| --- | --- |
+| 1 Fallback banner | "Priority uses the base score until a model passes validation…" (the queue column is Base; PUM 4.4.5). The reason keeps its URS wording ("No validated model yet"). S_base stays in Why this priority? and on admin pages, next to a plain name. |
+| 2 Threshold labels | On five charts (Alert Queue, Overview, Alert Details source chart, Data Import, Analytics Reviews per day) the dashed red line has no label inside the plot any more, so nothing covers the curve. A key above the chart says what it is: "Burst threshold: 6 alerts/hour (median + 3×MAD)". |
+| 3 Double-review note | The note in the review panel is blue information, like the blind-round line, and shorter: "Double review: this alert is in the 20% sample of round R1. Decide it on your own." |
+| 4 Sample ground truth | `make_ground_truth.py` labels the LOIC HTTP flood malicious (it is the CIC-IDS2017 Friday DDoS); exactly those 58 rows change, the other labels stay as they were. B2 now has 67 malicious alerts. The Evaluation page says "ground-truth label" instead of "LYCOS label", and the ground-truth card says the sample file is synthetic; the CSV export's label source is "ground truth (independent of analyst feedback)". README step 11 is optional and explains what the sample numbers do and do not show. |
+| 5 Adjudication return | Opened from Analyst View (Adjudication work) or the Round Quality report, the Adjudicate page shows "‹ Back to Analyst View" (or Round Quality), and Cancel and Save return there. From Conflicts it returns to Conflicts as before. |
+| 6 Heatmap → queue | The Heatmap keeps the checkpoint and the chosen cell in the address. "Open these alerts in the queue" shows "← Back to Heatmap", which reopens the same cell; the browser's Back does the same. |
+| Found while testing | The queue's hourly chart now uses the same filters as the rows (including source zone) and opens on the newest day with a matching alert. Before, a filtered queue (e.g. from the Heatmap) could open on an empty day. |
+| 7 Formula names | Checked: analysts see formula symbols only in Why this priority? and Priority History, each beside a plain name. Two labels tidied (conflicts-per-day subtitle, Model Versions note). |
+
+API: `GET /api/alerts/histogram` accepts `src_zone`. Fallback `message` reads "the base score (S_base)". No migration.
+
+Checks: 80 backend tests pass on SQLite and PostgreSQL 16 (new: the hourly chart follows the queue filters); lint 0 warnings; build OK; the browser path passes. Full demo run on a fresh database: B2 Precision@20 1.00 for severity, baseline and adaptive; effort to 90% recall 67 / 196 / 196.
+
+---
+
 # Update 16: round scope in the queue (B-SF-01), Double review badge, up-to-date alert status, README demo steps
 
 | Request | What changed |

@@ -168,3 +168,24 @@ export function announceModelChange() {
 
 // Wireframes 10, 14 and 23: a priority bar (and the score on Alert Details) is red from this score up, blue below.
 export const HIGH_PRIORITY = 70
+
+// P-29 activity-outlier rule, sent with the signed-in user (/api/auth/me). Same rule as the backend (app/outliers.py):
+// a count above median + k × max(MAD, minimum MAD) is circled on the activity charts. Display only.
+let outlierRule = { mad_multiplier: 3, min_mad: 1 }
+
+export function setOutlierRule(rule) {
+  if (rule) outlierRule = { ...outlierRule, ...rule }
+}
+
+function medianOf(values) {
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
+}
+
+export function outlierThreshold(values) {
+  if (!values.length) return 0
+  const median = medianOf(values)
+  const mad = medianOf(values.map((value) => Math.abs(value - median)))
+  return Math.round((median + outlierRule.mad_multiplier * Math.max(mad, outlierRule.min_mad)) * 10) / 10
+}

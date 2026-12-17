@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import outliers
 from ..config import settings
 from ..db import get_db, iso, utcnow
 from ..deps import audit, current_session, current_user_any, end_session
@@ -77,6 +78,7 @@ def user_payload(user: User, session: UserSession | None = None) -> dict:
         "csrf_token": session.csrf_token if session else None,
         "security": security_settings(),
         "preferences": preferences_of(user),
+        "outlier_rule": outliers.rule(),  # P-29, for the activity charts drawn in the browser
     }
 
 

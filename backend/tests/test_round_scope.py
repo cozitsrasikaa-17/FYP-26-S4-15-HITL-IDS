@@ -85,3 +85,18 @@ def test_revision_on_an_alert_another_reviewer_marked_reviewed(imported):
     # Sending the stale status on purpose is still refused: only a Senior Analyst can reopen.
     stale = review(a1, alert_id, "Confirmed Threat", "Confirmed malicious", status="In Review")
     assert stale.status_code == 403 and stale.json()["code"] == "reopen_not_allowed"
+
+
+def test_hourly_chart_follows_the_queue_filters(imported):
+    """Opened from the Heatmap (signature × zone), the chart shows the day of those alerts, not an empty newest day."""
+    lead = imported.__class__("senior01")
+    with SessionLocal() as db:
+        sample = db.scalars(select(Alert).where(Alert.batch_label == "B1").order_by(Alert.id)).first()
+        sid, zone = sample.signature_id, sample.src_zone
+        times = list(db.scalars(select(Alert.event_time).where(Alert.signature_id == sid, Alert.src_zone == zone)))
+    newest = max(times).date().isoformat()
+    hist = lead.get("/api/alerts/histogram", params={"q": str(sid), "src_zone": zone}).json()
+    assert hist["day"] == newest and set(hist["days"]) == {t.date().isoformat() for t in times}
+    assert sum(hist["counts"]) == sum(1 for t in times if t.date().isoformat() == newest)
+    none = lead.get("/api/alerts/histogram", params={"q": "zzz-no-match"}).json()
+    assert none["days"] and sum(none["counts"]) == 0  # no match: every day stays available

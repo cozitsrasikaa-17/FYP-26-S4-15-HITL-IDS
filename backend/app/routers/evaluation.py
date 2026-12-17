@@ -296,7 +296,7 @@ def export_run(run_id: int, _lead: User = Depends(require_roles(*LEAD)), db: Ses
         m = res["metrics"][key]
         w.writerow([r.id, r.batch, r.model_version or "baseline", r.weights_version, res["ground_truth"]["file"],
                     res["params_version"], res["match_rate"], name, m["precision20"] if m["precision20"] is not None else "N/A",
-                    m.get("effort90") if m.get("effort90") is not None else "N/A", "LYCOS-IDS2017 ground truth", m.get("reason", "")])
+                    m.get("effort90") if m.get("effort90") is not None else "N/A", "ground truth (independent of analyst feedback)", m.get("reason", "")])
     return Response(buffer.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="evaluation-run-{r.id}.csv"'})
 

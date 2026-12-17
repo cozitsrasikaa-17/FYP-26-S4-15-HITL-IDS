@@ -15,6 +15,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import outliers
 from ..config import settings
 from ..db import get_db, iso, utcnow
 from ..deps import LEAD, require_roles
@@ -249,9 +250,7 @@ def analyst_view(source: str = Query("all", pattern="^(all|simulated|real)$"), s
     counts = [s["count"] for s in series]
     threshold = None
     if counts:
-        med = statistics.median(counts)
-        mad = max(1.0, statistics.median(abs(c - med) for c in counts))
-        threshold = round(med + 3 * mad, 2)
+        threshold = outliers.threshold(counts)["threshold"]  # P-29
     last_resolved = None
     for alert_id, items in records.items():
         adj = [r for r in items if r.record_type == "Adjudication"]

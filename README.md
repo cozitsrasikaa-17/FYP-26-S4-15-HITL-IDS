@@ -83,9 +83,13 @@ before its review.
     **What changed** → **Refresh**; Rose / Fell; the top bar now shows "Model v1". Open a **B2** alert (search
     `#400`): **Why this priority?** shows the model's adjustment, and **Priority History** shows the "Model v1
     activated" re-score before anyone reviewed B2.
-11. **Evaluation.** `admin01` → **+ New round** for **B2**. `senior01` → **Evaluation** → load
-    `backend/sample_data/eve-sample-ground-truth.csv` (ground truth, never used for training) → batch **B2** →
-    **Run evaluation** → Results, then Ranking changes & learning curve.
+11. *(Optional)* **Evaluation.** `admin01` → **+ New round** for **B2**. `senior01` → **Evaluation** → load
+    `backend/sample_data/eve-sample-ground-truth.csv` → batch **B2** → **Run evaluation** → Results, then
+    Ranking changes & learning curve. This shows the evaluation workflow (ground truth kept apart from training,
+    B1 refused because v1 learned from it, a recorded run). The sample labels are synthetic and B2 is small, so
+    the numbers say little about the model (here all three rankings put 20 malicious alerts in their top 20, and
+    ordering by original severity reaches 90% recall soonest). The real comparison uses the LYCOS-IDS2017 labels
+    of the full corpus (formal evaluation, M9).
 12. **Analytics and audit.** Analyst View and the heatmap ("Open these alerts in the queue");
     `admin01` → **Audit Log** (zones, import, round, checkpoint, model activation).
 
