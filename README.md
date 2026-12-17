@@ -44,15 +44,25 @@ start.bat
 ### Demo steps
 
 Use a normal browser window for `admin01` / `senior01` and an Incognito window for `analyst01` / `analyst02`.
+The steps cover the M6 promise: Scopes A and B, S_base, model v1 validated and active, and B2 ranked by v1
+before its review.
 
-1. **Empty system.** `analyst01`: Overview shows "No alerts yet" and the Alert Queue shows "No alerts".
-   `admin01`: Overview links to **Data Import**.
-2. **Import.** `admin01` → **Data Import**: upload `backend/sample_data/eve-sample-week.json` as batch **B1**
-   (332 imported, 2 rejected, 1 duplicate), then `eve-sample-b2.json` as **B2** (275 imported).
+1. **Empty system and roles.** `analyst01`: Overview shows "No alerts yet" and the Alert Queue shows "No alerts".
+   `admin01`: Overview links to **Data Import**. Point out that each role has its own menu and that the System
+   Admin cannot review alerts. *(Optional: **Users and Roles** to show account management.)*
+2. **Network zones, then import.** `admin01` → **Network Zones**: the internal / DMZ subnets and **Test an
+   address** (saved ranges apply to later imports). Then **Data Import**: upload
+   `backend/sample_data/eve-sample-week.json` as batch **B1** (332 imported, 2 rejected, 1 duplicate; show the
+   rejected rows and their reasons), then `eve-sample-b2.json` as **B2** (275 imported).
 3. **Open a round.** **Review Rounds** → **+ New round** for **B1** (R1; 20% chosen for double review).
    Leave B2 without a round.
-4. **Triage.** `analyst01`: Overview charts, Alert Queue (Adaptive priority, filters, search). Open a **B1** alert
-   (#1–#332): blind-round line, score, **Why this priority?**, source chart, Similar Alerts. Save a review.
+4. **Triage and review.** `analyst01`: Overview charts; the top bar shows "Baseline fallback · no model", so
+   every score is S_base. Alert Queue: sort, filters, search, paging. Open a **B1** alert (#1–#332):
+   - **Details** (original severity, zones), **Raw EVE** tab, source chart, Similar Alerts.
+   - **Why this priority?**: the S_base factors.
+   - Set **Status** to **In Review** (status is separate from classification).
+   - Save a review: classification, reason, **notes** and **Analyst confidence**.
+   - Change your mind and save again: a **revision**. **Feedback History** keeps both records.
 5. **Blind review.** `analyst02`: open the same alert; analyst01's decision is hidden. Save a different
    classification and show **Status History** (only your own save).
 6. *(Optional)* **Open** a B2 alert (#333 or higher) to show the "Live review" line. **Do not save a review on
@@ -60,18 +70,20 @@ Use a normal browser window for `admin01` / `senior01` and an Incognito window f
 7. **Decisions.** `admin01` → **Review Rounds** → **Import decisions…** on R1 →
    `backend/sample_data/b1-feedback-sample.csv` (280 simulated decisions). Then **Close round**.
    (Do steps 4–5 before this: a closed round accepts no more reviews.)
-8. **Quality and conflicts.** `senior01`: **Analytics** → Round Quality tab (agreement, kappa);
+8. **Quality and conflicts.** `senior01`: **Analytics** → Round Quality tab (agreement, Fleiss' kappa);
    **Review Management → Conflicts** → adjudicate one.
-9. **Model v1.** `admin01` → **Review Rounds** → **Create checkpoint** (trains candidate v1) →
-   **Model Versions** → open v1: validation gate, confusion matrix. Leave analyst01's Alert Queue open in the
-   other window, then **Activate v1**.
-10. **Adaptive queue.** `analyst01`: "Priorities were updated to model v1" → **What changed** → **Refresh**;
-    Rose / Fell; **Why this priority?** and **Priority History** on an alert.
+9. **Model v1.** `admin01` → **Review Rounds** → **Create checkpoint** (eligible labels only; trains candidate
+   v1) → **Model Versions** → open v1: validation gate, confusion matrix. Leave analyst01's Alert Queue open in
+   the other window, then **Activate v1**.
+10. **Adaptive queue (the system learned).** `analyst01`: "Priorities were updated to model v1" →
+    **What changed** → **Refresh**; Rose / Fell; the top bar now shows "Model v1". Open a **B2** alert (search
+    `#400`): **Why this priority?** shows the model's adjustment, and **Priority History** shows the "Model v1
+    activated" re-score before anyone reviewed B2.
 11. **Evaluation.** `admin01` → **+ New round** for **B2**. `senior01` → **Evaluation** → load
-    `backend/sample_data/eve-sample-ground-truth.csv` → batch **B2** → **Run evaluation** → Results, then
-    Ranking changes & learning curve.
+    `backend/sample_data/eve-sample-ground-truth.csv` (ground truth, never used for training) → batch **B2** →
+    **Run evaluation** → Results, then Ranking changes & learning curve.
 12. **Analytics and audit.** Analyst View and the heatmap ("Open these alerts in the queue");
-    `admin01` → **Audit Log** (import, round, checkpoint, model activation).
+    `admin01` → **Audit Log** (zones, import, round, checkpoint, model activation).
 
 Docker (option 2 below) also starts empty, but it creates only three accounts (`admin`, `lead`, `analyst`).
 For the blind review in step 5, add a second analyst in **Users and Roles** first.
