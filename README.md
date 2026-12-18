@@ -42,7 +42,9 @@ start.bat
 ```
 ### Demo credentials:
 username: admin01, analyst01, analyst02, senior01
+
 password: Demo-Pass-2026
+
 Approved alert source:
 - Source name: Standalone Suricata 
 - Security Onion version: N/A 
