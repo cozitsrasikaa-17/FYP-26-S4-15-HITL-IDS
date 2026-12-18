@@ -40,6 +40,15 @@ cd backend
 cd ..
 start.bat
 ```
+### Demo credentials:
+username: admin01, analyst01, analyst02, senior01
+password: Demo-Pass-2026
+Approved alert source:
+- Source name: Standalone Suricata 
+- Security Onion version: N/A 
+- Suricata version: 8.0.8 
+- Ruleset: Emerging Threats Open (ET Open)
+- Replay procedure: Offline processing of selected CIC-IDS2017 PCAP captures using Suricata to generate EVE JSON alerts.
 
 ### Demo steps
 
