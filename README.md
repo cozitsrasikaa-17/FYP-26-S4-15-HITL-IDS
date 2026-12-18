@@ -90,11 +90,11 @@ before its review.
 9. **Model v1.** `admin01` → **Review Rounds** → **Create checkpoint** (eligible labels only; trains candidate
    v1) → **Model Versions** → open v1: validation gate, confusion matrix. Leave analyst01's Alert Queue open in
    the other window, then **Activate v1**.
-10. **Adaptive queue (the system learned).** `analyst01`: "Priorities were updated to model v1" →
+10. **Adaptive queue (the system learned).** `admin01` → **+ New round** for **B2**. `analyst01`: "Priorities were updated to model v1" →
     **What changed** → **Refresh**; Rose / Fell; the top bar now shows "Model v1". Open a **B2** alert (search
     `#400`): **Why this priority?** shows the model's adjustment, and **Priority History** shows the "Model v1
     activated" re-score before anyone reviewed B2.
-11. *(Optional)* **Evaluation.** `admin01` → **+ New round** for **B2**. `senior01` → **Evaluation** → load
+11. *(Optional)* **Evaluation.** `senior01` → **Evaluation** → load
     `backend/sample_data/eve-sample-ground-truth.csv` → batch **B2** → **Run evaluation** → Results, then
     Ranking changes & learning curve. This shows the evaluation workflow (ground truth kept apart from training,
     B1 refused because v1 learned from it, a recorded run). The sample labels are synthetic and B2 is small, so
