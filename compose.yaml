@@ -1,0 +1,51 @@
+# Local demo stack: PostgreSQL 16 + TriageKite API + Caddy serving the built dashboard on one address.
+#   cp .env.example .env   (fill in the values)
+#   npm --prefix frontend ci && npm --prefix frontend run build
+#   docker compose up --build -d
+#   open http://127.0.0.1:8080/login
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: triagekite
+      POSTGRES_USER: triagekite
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"   # only this computer can connect
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U triagekite -d triagekite"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: "postgresql://triagekite:${POSTGRES_PASSWORD}@db:5432/triagekite"
+      TK_SECRET_KEY: "${TK_SECRET_KEY:?Set TK_SECRET_KEY in .env}"
+      TK_COOKIE_SECURE: "${TK_COOKIE_SECURE:-false}"
+      TK_ALLOWED_ORIGINS: "http://127.0.0.1:${TRIAGEKITE_HTTP_PORT:-8080},http://localhost:${TRIAGEKITE_HTTP_PORT:-8080}"
+      TRIAGEKITE_ADMIN_USERNAME: "${TRIAGEKITE_ADMIN_USERNAME:-admin}"
+      TRIAGEKITE_ADMIN_PASSWORD: "${TRIAGEKITE_ADMIN_PASSWORD:?Set TRIAGEKITE_ADMIN_PASSWORD in .env}"
+      TRIAGEKITE_LEAD_USERNAME: "${TRIAGEKITE_LEAD_USERNAME:-lead}"
+      TRIAGEKITE_LEAD_PASSWORD: "${TRIAGEKITE_LEAD_PASSWORD:-}"
+      TRIAGEKITE_ANALYST_USERNAME: "${TRIAGEKITE_ANALYST_USERNAME:-analyst}"
+      TRIAGEKITE_ANALYST_PASSWORD: "${TRIAGEKITE_ANALYST_PASSWORD:-}"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "127.0.0.1:${TRIAGEKITE_HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./frontend/dist:/srv:ro
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

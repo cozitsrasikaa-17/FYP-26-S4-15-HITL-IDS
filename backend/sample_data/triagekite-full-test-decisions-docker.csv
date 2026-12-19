@@ -1,0 +1,72 @@
+flow_id,signature_id,timestamp,analyst,classification,reason_code,confidence,notes,status
+5009,2006446,2017-07-07T08:33:18.052929+0000,analyst,Confirmed Threat,Confirmed malicious,High,UNION SELECT in the URI from 172.16.0.1,Reviewed
+5050,2024218,2017-07-07T11:00:48.947169+0000,analyst,Confirmed Threat,Confirmed malicious,High,,Reviewed
+5004,2018959,2017-07-07T08:14:51.746733+0000,analyst,Confirmed Threat,Policy violation,Medium,Unapproved remote access tool,Reviewed
+5003,2000006,2017-07-07T08:11:43.530282+0000,analyst,Confirmed Threat,Other,Low,Slow HTTP headers; matches the Slowloris run,Reviewed
+5001,2013659,2017-07-07T08:03:45.694533+0000,analyst,False Positive,Internal admin tool,Medium,,Reviewed
+5005,2013028,2017-07-07T08:18:53.796498+0000,analyst,False Positive,Authorised test,High,Scheduled health check,In Review
+5000,2100384,2017-07-07T08:00:30.774455+0000,analyst,False Positive,Known scanner,,,Reviewed
+5020,2013659,2017-07-07T09:14:13.463999+0000,analyst,False Positive,Other,Low,Lab device with its own certificate,Reviewed
+5010,2013028,2017-07-07T08:36:57.521705+0000,analyst,Needs Investigation,Insufficient context,Low,,In Review
+5002,2001219,2017-07-07T08:08:20.910416+0000,analyst,Needs Investigation,Other,Medium,Need the auth logs from the server,In Review
+5007,2001219,2017-07-07T08:25:55.165786+0000,analyst,Needs Investigation,Insufficient context,Low,,In Review
+5007,2001219,2017-07-07T08:25:55.165786+0000,analyst,Confirmed Threat,Confirmed malicious,High,Auth log shows 400 failed logins,Reviewed
+5156,2009582,2017-07-07T17:06:30.000000+0000,analyst,Confirmed Threat,Confirmed malicious,High,,Reviewed
+5156,2009582,2017-07-07T17:06:30.000000+0000,lead,Confirmed Threat,Confirmed malicious,Medium,,
+5051,2024218,2017-07-07T11:02:20.637644+0000,analyst,Confirmed Threat,Confirmed malicious,High,,Reviewed
+5051,2024218,2017-07-07T11:02:20.637644+0000,lead,False Positive,Authorised test,Medium,Patch-check scanner from IT,
+5021,2013659,2017-07-07T09:17:34.788267+0000,analyst,False Positive,Internal admin tool,Medium,,Reviewed
+5021,2013659,2017-07-07T09:17:34.788267+0000,lead,Confirmed Threat,Policy violation,Low,Certificate not in the inventory,
+5014,2013028,2017-07-07T08:51:52.883228+0000,analyst,Needs Investigation,Insufficient context,Low,,In Review
+5014,2013028,2017-07-07T08:51:52.883228+0000,lead,False Positive,Authorised test,High,,Reviewed
+5049,2006446,2017-07-07T11:00:47.812425+0000,lead,Confirmed Threat,Confirmed malicious,,,
+5061,2006446,2017-07-07T11:30:33.031314+0000,analyst,Confirmed Threat,Confirmed malicious,Medium,,
+5067,2006446,2017-07-07T11:52:18.780297+0000,analyst,Confirmed Threat,Confirmed malicious,Low,,
+5072,2006446,2017-07-07T12:03:45.077117+0000,lead,Confirmed Threat,Confirmed malicious,Medium,,Reviewed
+5073,2006446,2017-07-07T12:06:44.994649+0000,analyst,Confirmed Threat,Confirmed malicious,,,
+5078,2006446,2017-07-07T12:25:36.388173+0000,analyst,Confirmed Threat,Confirmed malicious,Low,,Reviewed
+5018,2018959,2017-07-07T09:06:41.298545+0000,analyst,Confirmed Threat,Confirmed malicious,Low,,Reviewed
+5028,2018959,2017-07-07T09:43:20.294184+0000,analyst,Confirmed Threat,Confirmed malicious,Low,,
+5032,2018959,2017-07-07T09:58:19.404901+0000,lead,Confirmed Threat,Confirmed malicious,,,Reviewed
+5056,2018959,2017-07-07T11:11:56.175002+0000,analyst,Confirmed Threat,Confirmed malicious,High,,
+5058,2018959,2017-07-07T11:19:01.395176+0000,analyst,Confirmed Threat,Confirmed malicious,Low,,
+5062,2018959,2017-07-07T11:33:46.910936+0000,lead,Confirmed Threat,Confirmed malicious,,,Reviewed
+5025,2000006,2017-07-07T09:32:45.881446+0000,lead,Confirmed Threat,Confirmed malicious,High,,Reviewed
+5030,2000006,2017-07-07T09:50:28.166940+0000,lead,Confirmed Threat,Confirmed malicious,Low,,Reviewed
+5039,2000006,2017-07-07T10:23:56.079769+0000,analyst,Confirmed Threat,Confirmed malicious,,,Reviewed
+5040,2000006,2017-07-07T10:27:38.896196+0000,lead,Confirmed Threat,Confirmed malicious,,,Reviewed
+5048,2000006,2017-07-07T10:56:41.237042+0000,analyst,Confirmed Threat,Confirmed malicious,Low,,Reviewed
+5054,2000006,2017-07-07T11:08:38.138112+0000,analyst,Confirmed Threat,Confirmed malicious,Low,,
+5024,2013659,2017-07-07T09:28:33.639733+0000,lead,False Positive,Internal admin tool,,,
+5027,2013659,2017-07-07T09:40:17.627368+0000,analyst,False Positive,Internal admin tool,Medium,,In Review
+5031,2013659,2017-07-07T09:54:32.755328+0000,lead,False Positive,Internal admin tool,Low,,In Review
+5033,2013659,2017-07-07T10:01:57.971109+0000,lead,False Positive,Internal admin tool,Low,,
+5034,2013659,2017-07-07T10:05:54.761493+0000,analyst,False Positive,Internal admin tool,Medium,,Reviewed
+5035,2013659,2017-07-07T10:09:07.458797+0000,analyst,False Positive,Internal admin tool,Low,,Reviewed
+5036,2100384,2017-07-07T10:13:03.668427+0000,lead,False Positive,Known scanner,,,Reviewed
+5043,2100384,2017-07-07T10:38:39.064948+0000,analyst,False Positive,Known scanner,,,Reviewed
+5044,2100384,2017-07-07T10:42:48.413812+0000,analyst,False Positive,Known scanner,,,
+5060,2100384,2017-07-07T11:26:44.951379+0000,analyst,False Positive,Known scanner,,,
+5077,2100384,2017-07-07T12:21:53.671526+0000,analyst,False Positive,Known scanner,Low,,In Review
+5087,2100384,2017-07-07T12:58:40.693985+0000,lead,False Positive,Known scanner,Low,,Reviewed
+5016,2013028,2017-07-07T08:59:09.773569+0000,analyst,False Positive,Authorised test,,,Reviewed
+5038,2013028,2017-07-07T10:20:47.582506+0000,analyst,False Positive,Authorised test,Medium,,Reviewed
+5052,2013028,2017-07-07T11:04:31.730538+0000,lead,False Positive,Authorised test,High,,Reviewed
+5088,2013028,2017-07-07T13:00:12.000000+0000,lead,False Positive,Authorised test,High,,
+5089,2013028,2017-07-07T13:02:08.769458+0000,analyst,False Positive,Authorised test,Low,,Reviewed
+5114,2013028,2017-07-07T14:34:45.500320+0000,analyst,False Positive,Authorised test,Medium,,Reviewed
+5160,2009582,2017-07-07T17:09:00.000000+0000,lead,Confirmed Threat,Confirmed malicious,High,,
+5161,2009582,2017-07-07T17:09:01.500000+0000,analyst,Confirmed Threat,Confirmed malicious,,,Reviewed
+5162,2009582,2017-07-07T17:09:03.000000+0000,lead,Confirmed Threat,Confirmed malicious,Medium,,Reviewed
+5163,2009582,2017-07-07T17:09:04.500000+0000,lead,Confirmed Threat,Confirmed malicious,Medium,,Reviewed
+5164,2009582,2017-07-07T17:09:06.000000+0000,analyst,Confirmed Threat,Confirmed malicious,Medium,,Reviewed
+5165,2009582,2017-07-07T17:09:07.500000+0000,lead,Confirmed Threat,Confirmed malicious,,,Reviewed
+5009,2006446,2017-07-07T08:33:18.052929+0000,analyst,Confirmed Threat,Confirmed malicious,Medium,,In Review
+5009,2006446,2017-07-07T08:33:18.052929+0000,lead,Confirmed Threat,Confirmed malicious,High,Reopened to check the WAF logs,In Review
+5023,2100384,2017-07-07T09:24:53.004034+0000,nobody,False Positive,Known scanner,,,Reviewed
+5023,2100384,2017-07-07T09:24:53.004034+0000,analyst,Malicious,Confirmed malicious,,,Reviewed
+5023,2100384,2017-07-07T09:24:53.004034+0000,analyst,False Positive,Confirmed malicious,,,Reviewed
+5023,2100384,2017-07-07T09:24:53.004034+0000,analyst,Confirmed Threat,Other,,,Reviewed
+5023,2100384,2017-07-07T09:24:53.004034+0000,analyst,False Positive,Known scanner,Very high,,Reviewed
+999999,2100384,2017-07-07T09:24:53.004034+0000,analyst,False Positive,Known scanner,,,Reviewed
+5023,2100384,2017-07-07T09:24:53.004034+0000,analyst,False Positive,Known scanner,,,Done

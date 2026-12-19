@@ -1,359 +1,292 @@
-import { ListFilter } from 'lucide-react'
-import {
-  CartesianGrid,
-  Cell,
-  ComposedChart,
-  Line,
-  Pie,
-  PieChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Scatter,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Area, AreaChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import './Overview.css'
+import { ThresholdKey } from './WireframeUI.jsx'
+import { outlierThreshold } from './api.js'
 
 const number = new Intl.NumberFormat('en')
-
-const metricDefinitions = [
-  { id: 'total', label: 'Total alerts', color: '#3975c6' },
-  { id: 'unreviewed', label: 'Unreviewed', color: '#e99428' },
-  { id: 'inReview', label: 'In Review', color: '#3975c6' },
-  { id: 'reviewed', label: 'Reviewed', color: '#4b9562' },
+const captureDay = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+const captureHour = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
+const ranges = [
+  { id: 'latest', label: 'Last import', caption: 'From the last import' },
+  { id: 'week', label: 'Last 7 days', caption: 'Imported in the last 7 days' },
+  { id: 'all', label: 'All imported', caption: 'Across all imports' },
+]
+const statuses = [
+  { id: 'unreviewed', label: 'Unreviewed', color: 'var(--ov-neutral)' },
+  { id: 'in-review', label: 'In Review', color: 'var(--ov-blue)' },
+  { id: 'reviewed', label: 'Reviewed', color: 'var(--ov-green)' },
+]
+const severities = [
+  { id: 1, label: 'High', color: 'var(--ov-red)' },
+  { id: 2, label: 'Medium', color: 'var(--ov-amber)' },
+  { id: 3, label: 'Low', color: 'var(--ov-slate)' },
 ]
 
-const severityDefinitions = [
-  { label: 'High', color: '#bd3d3d' },
-  { label: 'Medium', color: '#efb344' },
-  { label: 'Low', color: '#cbd3dc' },
-]
-
-const categories = [
-  'Attempted Info Leak',
-  'Policy Violation',
-  'Denial of Service',
-  'Misc Activity',
-  'Other',
-]
-
-const severityColors = severityDefinitions.map(({ color }) => color)
-const statusColors = ['#d9dee3', '#3975b5', '#4b9562']
-
-function MetricCard({ definition, value, change, sparkline }) {
-  const isNegative = change < 0
+function MetricCard({ label, value, detail, color, trend }) {
+  const previous = trend?.length > 1 ? trend.at(-2) : null
+  const change = previous ? Math.round((trend.at(-1) / previous - 1) * 100) : null
+  const points = trend?.length > 1 ? trend.map((count) => ({ count })) : null
+  const changeText = change == null ? (trend?.length === 1 ? 'First import' : detail)
+    : `${change > 0 ? '▲' : change < 0 ? '▼' : '■'} ${Math.abs(change)}% vs last import`
 
   return (
-    <article className="overview-metric">
-      <span className="overview-metric-label">{definition.label}</span>
-      <strong className="overview-metric-value">{number.format(value)}</strong>
-
-      {value > 0 && sparkline.length > 0 && (
-        <div className="overview-sparkline">
+    <div className="overview-metric">
+      <dt>{label}</dt>
+      <dd className="overview-metric-value">{number.format(value)}</dd>
+      <dd className="overview-muted overview-metric-detail">
+        <span data-change={change > 0 ? 'up' : change < 0 ? 'down' : undefined}>{changeText}</span>
+        {points && <div className="overview-sparkline" aria-hidden="true">
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={sparkline.map((point, index) => ({ index, value: point }))}>
-              <Line
-                type="monotone"
-                dataKey="value"
-                stroke={definition.color}
-                strokeWidth={1.4}
-                dot={false}
-                isAnimationActive={false}
-              />
-            </ComposedChart>
+            <LineChart data={points} margin={{ top: 4, right: 4, bottom: 4, left: 4 }} accessibilityLayer={false}>
+              <YAxis hide domain={['dataMin', 'dataMax']} />
+              <Line dataKey="count" stroke={color} strokeWidth={1.5} dot={false} isAnimationActive={false} />
+            </LineChart>
           </ResponsiveContainer>
-        </div>
-      )}
-
-      {value > 0 && (
-        <span className={`overview-metric-change ${isNegative ? 'is-down' : ''}`}>
-          {isNegative ? '▼' : '▲'} {Math.abs(change)}% vs last import
-        </span>
-      )}
-    </article>
-  )
-}
-
-function VolumeChart({ data, threshold }) {
-  return (
-    <div className="overview-volume-chart">
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 8 }}>
-          <CartesianGrid stroke="#dce3eb" strokeDasharray="3 3" vertical={false} />
-          <XAxis
-            dataKey="time"
-            tickLine={false}
-            axisLine={{ stroke: '#9ba8b7' }}
-            tick={{ fontSize: 10, fill: '#53647e' }}
-            interval={7}
-          />
-          <YAxis
-            domain={[0, 120]}
-            ticks={[0, 30, 60, 90, 120]}
-            tickLine={false}
-            axisLine={false}
-            tick={{ fontSize: 10, fill: '#53647e' }}
-            width={30}
-          />
-          <Tooltip
-            formatter={(value) => [value, 'Alerts per hour']}
-            labelFormatter={(label) => label}
-          />
-          <ReferenceLine
-            y={threshold}
-            stroke="#e23b32"
-            strokeDasharray="4 3"
-            label={{
-              value: `median + 3×MAD (${threshold})`,
-              position: 'insideTopLeft',
-              fill: '#e23b32',
-              fontSize: 10,
-            }}
-          />
-          <Line
-            type="monotone"
-            dataKey="alerts"
-            stroke="#3975b5"
-            strokeWidth={2}
-            dot={({ cx, cy, payload }) =>
-              payload.outlier ? (
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={5}
-                  fill="#fff"
-                  stroke="#df332b"
-                  strokeWidth={2}
-                />
-              ) : null
-            }
-            activeDot={{ r: 5 }}
-            isAnimationActive={false}
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
+        </div>}
+      </dd>
     </div>
   )
 }
 
-function DonutChart({ values, colors, total, centerLabel, centerValue }) {
-  const rows = values.map((value, index) => ({
-    name: index,
-    value,
-  }))
-
-  return (
-    <div className="overview-donut-wrap">
-      <div className="overview-donut">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={rows}
-              dataKey="value"
-              nameKey="name"
-              innerRadius="68%"
-              outerRadius="94%"
-              paddingAngle={1}
-              stroke="none"
-              isAnimationActive={false}
-            >
-              {rows.map((row, index) => (
-                <Cell key={row.name} fill={colors[index]} />
-              ))}
-            </Pie>
-            <Tooltip formatter={(value) => number.format(value)} />
-          </PieChart>
-        </ResponsiveContainer>
-        <div className="overview-donut-center">
-          <strong>{centerValue ?? number.format(total)}</strong>
-          <span>{centerLabel}</span>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function Legend({ items }) {
-  return (
-    <ul className="overview-legend">
-      {items.map(({ label, count, color }) => (
-        <li key={label}>
-          <span className="overview-legend-swatch" style={{ background: color }} />
-          <span>{label}</span>
-          <strong>{number.format(count)}</strong>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function HorizontalBars({ rows }) {
-  const max = Math.max(1, ...rows.map(({ count }) => count))
-
-  return (
-    <ul className="overview-horizontal-bars">
-      {rows.map(({ label, count }) => (
-        <li key={label}>
-          <span className="overview-horizontal-label">{label}</span>
-          <span className="overview-horizontal-track">
-            <span style={{ width: `${(count / max) * 100}%` }} />
-          </span>
-          <strong>{number.format(count)}</strong>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function Panel({ title, children }) {
+function Panel({ title, description, action, children }) {
   return (
     <section className="overview-panel">
-      <h2>{title}</h2>
+      <div className="overview-panel-heading">
+        <div>
+          <h2>{title}</h2>
+          {description && <p className="overview-muted">{description}</p>}
+        </div>
+        {action}
+      </div>
       {children}
     </section>
   )
 }
 
-function EmptyOverview() {
-  return (
-    <section className="overview-empty">
-      <div className="overview-empty-chart">
-        <div className="overview-empty-y-labels">
-          <span>100</span>
-          <span>66</span>
-          <span>33</span>
-          <span>0</span>
-        </div>
-        <div className="overview-empty-grid">
-          <span />
-          <span />
-          <span />
-          <span />
-          <div className="overview-empty-x-axis" />
-        </div>
-      </div>
+function BarRows({ rows, onSelect }) {
+  const max = Math.max(1, ...rows.map(({ count }) => count))
 
-      <div className="overview-empty-copy">
-        <h2>No alerts yet</h2>
-        <p>
-          Charts appear here after alerts are imported.
-          Ask a System Admin to import an EVE file.
-        </p>
-        <small>
-          Users with import permission (System Admin) see an Import EVE file
-          button here.
-        </small>
-      </div>
-    </section>
+  return (
+    <ul className="overview-bar-list">
+      {rows.map(({ id, label, count, color }) => {
+        const bar = (
+          <>
+            <span>{label}</span>
+            <span className="overview-bar-track" aria-hidden="true">
+              <span style={{ width: `${(count / max) * 100}%`, background: color }} />
+            </span>
+            <strong>{number.format(count)}</strong>
+          </>
+        )
+        return (
+          <li key={id}>
+            {onSelect ? (
+              <button type="button" className="overview-bar-row" onClick={() => onSelect(id)}>
+                {bar}
+              </button>
+            ) : (
+              <div className="overview-bar-row">{bar}</div>
+            )}
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
-export default function Overview({ data, range, onRangeChange, onOpenQueue }) {
-  const reviewRows = [
-    { label: 'Unreviewed', count: data.reviewStatusCounts[0], color: statusColors[0] },
-    { label: 'In Review', count: data.reviewStatusCounts[1], color: statusColors[1] },
-    { label: 'Reviewed', count: data.reviewStatusCounts[2], color: statusColors[2] },
-  ]
+function donutFill(rows) {
+  const total = rows.reduce((sum, { count }) => sum + count, 0)
+  if (!total) return 'var(--ov-neutral)'
 
-  const total = reviewRows.reduce((sum, row) => sum + row.count, 0)
+  const segments = []
+  let angle = 0
+  for (const { count, color } of rows) {
+    if (!count) continue
+    const end = angle + (count / total) * 360
+    segments.push(`${color} ${angle}deg ${end}deg`)
+    angle = end
+  }
+  return `conic-gradient(${segments.join(', ')})`
+}
 
-  const severityRows = severityDefinitions.map((item, index) => ({
-    ...item,
-    count: data.severityCounts[index],
-  }))
+function DistributionDonut({ rows, value, caption, onSelect }) {
+  return (
+    <>
+      <div className="overview-donut" style={{ background: donutFill(rows) }}>
+        <div><strong>{value}</strong><span>{caption}</span></div>
+      </div>
+      <ul className="overview-status-list">
+        {rows.map(({ id, label, count, color }) => {
+          const item = (
+            <>
+              <span className="overview-swatch" style={{ background: color }} aria-hidden="true" />
+              <span>{label}</span>
+              <strong>{number.format(count)}</strong>
+            </>
+          )
+          return (
+            <li key={id}>
+              {onSelect ? (
+                <button type="button" onClick={() => onSelect(id)}>{item}</button>
+              ) : (
+                <div>{item}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
 
-  const categoryRows = categories.map((label, index) => ({
-    label,
-    count: data.categoryCounts[index],
-  }))
+function VolumeTooltip({ active, payload }) {
+  const point = payload?.[0]?.payload
+  if (!active || point?.count == null) return null
+  return (
+    <div className="overview-volume-tooltip">
+      <strong>{captureDay.format(point.time)} · {captureHour.format(point.time)}–{captureHour.format(point.time + 3600000)} UTC</strong>
+      <span>{number.format(point.count)} alerts{point.outlier && ' · Outlier'}</span>
+    </div>
+  )
+}
 
-  const queueAction = (filter) =>
-    onOpenQueue && ((value) => onOpenQueue({ [filter]: value }))
+function VolumeOutlier({ cx, cy, payload }) {
+  if (!payload.outlier || cx == null || cy == null) return null
+  return <circle cx={cx} cy={cy} r={5} fill="var(--ov-white)" stroke="var(--ov-red)" strokeWidth={2} />
+}
+
+const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' })
+
+function gapCaption(ticks = []) {
+  const day = 86400000
+  const gaps = ticks.slice(1).flatMap((time, index) => {
+    const before = ticks[index]
+    if (time - before <= day) return []
+    const first = weekday.format(before + day)
+    const last = weekday.format(time - day)
+    return [first === last ? first : `${first}–${last}`]
+  })
+  return gaps.length ? ` · ${gaps.join(', ')} not replayed` : ''
+}
+
+function AlertVolume({ series, ticks, onOpenInterval }) {
+  const [pinned, setPinned] = useState(null)
+  const counts = series.map(({ count }) => count).filter((count) => count != null)
+  const threshold = outlierThreshold(counts)  // P-29, the same rule on every activity chart
+  const points = series.map((point) => ({ ...point, outlier: point.count > threshold }))
+
+  return (
+    <>
+      <ThresholdKey>Burst threshold: {threshold} alerts/hour (median + 3×MAD)</ThresholdKey>
+      <div className="overview-volume-chart">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={points} margin={{ top: 10, right: 12, bottom: 2, left: 0 }} aria-label="Alerts per hour across capture days"
+            style={{ cursor: 'pointer' }}
+            onClick={(state) => {
+              const point = points[Number(state?.activeTooltipIndex ?? state?.activeIndex)]
+              if (point?.count != null) setPinned((current) => (current?.time === point.time ? null : point))
+            }}>
+            <CartesianGrid vertical={false} stroke="var(--ov-border)" strokeDasharray="3 3" />
+            <XAxis dataKey="time" type="number" domain={['dataMin', 'dataMax']} ticks={ticks} tickFormatter={(time) => captureDay.format(time)} tickLine={false} tickMargin={8} fontSize={11} />
+            <YAxis tickLine={false} axisLine={false} width={33} fontSize={11} allowDecimals={false} />
+            <Tooltip content={<VolumeTooltip />} />
+            <ReferenceLine y={threshold} stroke="var(--ov-red)" strokeDasharray="4 3" />
+            {pinned && <ReferenceLine x={pinned.time} stroke="var(--ov-red)" strokeDasharray="3 3" />}
+            <Area dataKey="count" type="linear" fill="var(--ov-blue)" fillOpacity={.16} stroke="var(--ov-blue)" strokeWidth={2} dot={<VolumeOutlier />} isAnimationActive={false} connectNulls={false} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      {pinned && <div className="overview-volume-callout" role="status">
+        <div>
+          <strong>{captureDay.format(pinned.time)} {new Date(pinned.time).getUTCFullYear()} · {captureHour.format(pinned.time)}–{captureHour.format(pinned.time + 3600000)} UTC</strong>
+          <span>{number.format(pinned.count)} alerts · {pinned.count - midpoint >= 0 ? '+' : ''}{number.format(pinned.count - midpoint)} vs median ({number.format(midpoint)}){pinned.outlier ? ' · Outlier' : ''}</span>
+        </div>
+        {onOpenInterval && <button type="button" onClick={() => onOpenInterval(pinned.time)}>View alerts in this interval</button>}
+        <button type="button" className="overview-callout-close" aria-label="Close" onClick={() => setPinned(null)}>×</button>
+      </div>}
+      <p className="overview-volume-caption">Capture time (UTC){gapCaption(ticks)} · click an hour for details · outlier threshold {threshold}</p>
+    </>
+  )
+}
+
+export default function Overview({ data, range, role, onRangeChange, onOpenQueue, onOpenInterval, charts }) {
+  const reviewRows = statuses.map((status) => ({ ...status, count: data.review_status_counts[status.id.replace('-', '_')] ?? 0 }))
+  const severityRows = severities.map((row) => ({ ...row, count: data.severity_counts[row.id] ?? 0 }))
+  const total = data.total_alerts
+  const reviewed = reviewRows.find(({ id }) => id === 'reviewed').count
+  const rangeCaption = ranges.find(({ id }) => id === range)?.caption
+  const queueAction = (filter) => onOpenQueue && ((value) => onOpenQueue({ [filter]: value }))
 
   return (
     <main className="overview-page" id="overview">
       <div className="overview-page-heading">
         <h1>Overview</h1>
-        <span className="overview-sample-label">
-          {total > 0 ? 'Sample data' : ''}
-        </span>
+        <div className="overview-page-controls">
+          {onRangeChange && <div className="overview-range" role="group" aria-label="Import range">
+            {ranges.map(({ id, label }) => (
+              <button key={id} type="button" aria-pressed={range === id} onClick={() => onRangeChange(id)}>{label}</button>
+            ))}
+          </div>}
+        </div>
       </div>
 
-      <div className="overview-metrics">
-        {metricDefinitions.map((definition, index) => {
-          const value = index === 0
-            ? total
-            : reviewRows[index - 1].count
+      <dl className="overview-metrics" data-empty={!total}>
+        <MetricCard label="Total alerts" value={total} detail={total ? rangeCaption : ''} color="var(--ov-blue)" trend={charts?.trends.total} />
+        {reviewRows.map(({ id, label, color, count }) => (
+          <MetricCard
+            key={id}
+            label={label}
+            value={count}
+            detail={total ? `${((count / total) * 100).toFixed(1)}% of total` : ''}
+            color={id === 'unreviewed' ? 'var(--ov-amber)' : color}
+            trend={charts?.trends[id]}
+          />
+        ))}
+      </dl>
 
-          return (
-            <MetricCard
-              key={definition.id}
-              definition={definition}
-              value={value}
-              change={data.metricChanges?.[definition.id] ?? 0}
-              sparkline={data.sparklineData?.[definition.id] ?? []}
-            />
-          )
-        })}
-      </div>
-
-      {total > 0 ? (
+      {total ? (
         <>
-          <Panel title="Alert Volume Over Time">
-            <p className="overview-chart-description">
-              Alerts per hour · replayed capture days, event time (UTC) ·
-              circled hours are above median + 3×MAD (P-29)
-            </p>
-            <div className="overview-chart-legend">
-              <span><i /> Alerts per hour</span>
-              <span><i className="outlier-key" /> Outlier</span>
-            </div>
-            <VolumeChart
-              data={data.alertVolume}
-              threshold={data.volumeThreshold}
-            />
-            <p className="overview-chart-axis-label">Capture time (UTC)</p>
-          </Panel>
-
-          <div className="overview-analysis-grid">
+          {charts && <Panel
+            title="Alert Volume Over Time"
+            description="Alerts per hour · replayed capture days, event time (UTC) · circled hours are above the burst threshold"
+            action={<div className="overview-volume-legend"><span>Alerts per hour</span><span>Outlier</span></div>}
+          >
+            <AlertVolume series={charts.alertVolume} ticks={charts.volumeTicks} onOpenInterval={onOpenInterval} />
+          </Panel>}
+          <div className="overview-distributions" data-signatures={Boolean(charts)}>
             <Panel title="By original severity">
-              <DonutChart
-                values={data.severityCounts}
-                colors={severityColors}
-                total={total}
-                centerLabel="alerts"
-              />
-              <Legend items={severityRows} />
+              <DistributionDonut rows={severityRows} value={number.format(total)} caption="alerts" onSelect={queueAction('severity')} />
             </Panel>
-
             <Panel title="By category">
-              <HorizontalBars rows={categoryRows} />
+              <BarRows rows={data.category_counts.map(({ category, count }) => ({ id: category, label: category, count, color: 'var(--ov-blue)' }))} onSelect={queueAction('category')} />
             </Panel>
-
-            <Panel title="Top signatures">
-              <HorizontalBars rows={data.topSignatures.map((item) => ({
-                label: item.name,
-                count: item.count,
-              }))} />
-            </Panel>
-
+            {charts && <Panel title="Top signatures">
+              <BarRows rows={charts.topSignatures.map((row) => ({ ...row, color: 'var(--ov-sky)' }))} onSelect={queueAction('signature')} />
+            </Panel>}
             <Panel title="By review status">
-              <DonutChart
-                values={data.reviewStatusCounts}
-                colors={statusColors}
-                total={total}
-                centerLabel="reviewed"
-                centerValue={`${Math.round((reviewRows[2].count / total) * 100)}%`}
-              />
-              <Legend items={reviewRows} />
+              <DistributionDonut rows={reviewRows} value={`${Math.round((reviewed / total) * 100)}%`} caption="reviewed" onSelect={queueAction('reviewStatus')} />
             </Panel>
           </div>
+
         </>
       ) : (
-        <EmptyOverview />
+        <section className="overview-empty" aria-label="No alerts yet">
+          {/* Wireframe 06: a faint chart outline stands in for the charts that appear after the first import. */}
+          <svg className="overview-empty-chart" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 30H1000M0 112H1000M0 194H1000" />
+            <polygon points="0,210 80,186 160,200 240,162 320,180 400,138 480,158 560,124 640,98 720,134 800,104 880,128 950,100 1000,110 1000,300 0,300" />
+          </svg>
+          <div className="overview-empty-text">
+            <h2>No alerts yet</h2>
+            <p>Charts appear here after alerts are imported.</p>
+            {role === 'admin'
+              ? <p>Import an EVE file on <Link to="/admin/imports">Data Import</Link>.</p>
+              : <p>Ask a System Admin to import an EVE file.</p>}
+          </div>
+        </section>
       )}
     </main>
   )
 }
-

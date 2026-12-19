@@ -1,0 +1,13 @@
+# Runtime
+fastapi==0.168.0
+uvicorn==0.54.0
+SQLAlchemy==2.1.10
+alembic==1.20.1
+argon2-cffi==25.1.0
+PyJWT==2.15.0
+python-multipart==0.0.32
+PyYAML==6.0.3
+psycopg[binary]==3.3.10
+tzdata==2025.3  # time zone names on Windows (Preferences)
+scikit-learn==1.9.1  # decision tree for model v1 (exported to JSON; no pickle)
+numpy==2.5.3
