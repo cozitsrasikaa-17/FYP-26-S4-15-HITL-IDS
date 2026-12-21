@@ -57,19 +57,27 @@ def overview(range_: str = Query("all", alias="range", pattern="^(all|week|lates
     detail = Counter()
     for t in db.scalars(select(Alert.event_time).where(*scope)):
         hours[t.replace(minute=0, second=0, microsecond=0)] += 1
-        if len(detail) <= 180:
+        if len(detail) <= 7 * 180:
             detail[t.replace(second=t.second // 10 * 10, microsecond=0)] += 1
     days = sorted({h.date() for h in hours})
     epoch = datetime(1970, 1, 1)
     ms = lambda t: int((t - epoch).total_seconds() * 1000)  # noqa: E731
-    # Bound the detailed view to 30 minutes, including empty intervals.
-    short_volume = []
-    if detail and timedelta(0) < max(detail) - min(detail) < timedelta(minutes=30):
-        cursor = min(detail)
-        end = max(detail)
-        while cursor <= end:
-            short_volume.append({"time": ms(cursor), "count": detail[cursor]})
-            cursor += timedelta(seconds=10)
+    # Keep short captures separate. Fall back to hourly for the entire selection
+    # if any day is too long, so the graph never omits selected alerts.
+    capture_windows = []
+    if 1 <= len(days) <= 7 and len(detail) <= 7 * 180:
+        for day in days:
+            times = [t for t in detail if t.date() == day]
+            cursor, end = min(times), max(times)
+            if end - cursor >= timedelta(minutes=30) or cursor == end:
+                capture_windows.clear()
+                break
+            window = []
+            while cursor <= end:
+                window.append({"time": ms(cursor), "count": detail[cursor]})
+                cursor += timedelta(seconds=10)
+            capture_windows.append(window)
+    short_volume = capture_windows[0] if len(capture_windows) == 1 else []
     volume = []
     for index, day in enumerate(days):
         if index and (day - days[index - 1]).days > 1:  # a gap: days that were not replayed
@@ -84,6 +92,7 @@ def overview(range_: str = Query("all", alias="range", pattern="^(all|week|lates
         "trends": trends,
         "alert_volume": volume,
         "short_volume": short_volume,
+        "capture_windows": capture_windows if len(capture_windows) > 1 else [],
         "volume_ticks": [ms(datetime.combine(d, datetime.min.time())) for d in days],
         "top_signatures": [{"id": str(sid), "signature_id": sid, "label": sig, "count": n} for sid, sig, n in top],
         "total_alerts": sum(status.values()),

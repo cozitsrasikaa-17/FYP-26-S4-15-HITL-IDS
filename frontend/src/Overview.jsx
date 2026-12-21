@@ -217,8 +217,8 @@ export default function Overview({ data, range, role, onRangeChange, onOpenQueue
   const reviewRows = statuses.map((status) => ({ ...status, count: data.review_status_counts[status.id.replace('-', '_')] ?? 0 }))
   const severityRows = severities.map((row) => ({ ...row, count: data.severity_counts[row.id] ?? 0 }))
   const [hourly, setHourly] = useState(false)
-  const short = data.short_volume
-  const detail = Boolean(short?.length && !hourly)
+  const windows = data.capture_windows?.length ? data.capture_windows : data.short_volume?.length ? [data.short_volume] : []
+  const detail = Boolean(windows.length && !hourly)
   const total = data.total_alerts
   const reviewed = reviewRows.find(({ id }) => id === 'reviewed').count
   const rangeCaption = ranges.find(({ id }) => id === range)?.caption
@@ -255,13 +255,24 @@ export default function Overview({ data, range, role, onRangeChange, onOpenQueue
         <>
           {charts && <Panel
             title="Alert Volume Over Time"
-            description={detail ? captureDay.format(short[0].time) + ' UTC, circled intervals exceed the burst threshold' : 'Alerts per hour (UTC), circled hours exceed the burst threshold'}
+            description={detail ? 'Capture time (UTC) · Each day has its own time range and burst threshold.' : 'Alerts per hour (UTC), circled hours exceed the burst threshold'}
             action={<div className="overview-volume-legend"><span>{detail ? 'Alerts per 10 s' : 'Alerts per hour'}</span><span>Outlier</span></div>}
           >
-            <AlertVolume key={String(detail)} detail={detail} series={detail ? short : charts.alertVolume}
-              ticks={detail ? short.filter((_, i) => i % Math.ceil(short.length / 8) === 0).map(p => p.time) : charts.volumeTicks}
-              onOpenInterval={onOpenInterval} />
-            {Boolean(short?.length) && <button type="button" onClick={() => setHourly(v => !v)}>{detail ? 'Show hourly view' : 'Show 10-second view'}</button>}
+            {detail ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 24 }}>
+                {windows.map(series => (
+                  <section key={series[0].time} style={{ minWidth: 0 }}>
+                    <h3 style={{ margin: '8px 0' }}>
+                      {captureDay.format(series[0].time)} · {number.format(series.reduce((sum, p) => sum + p.count, 0))} alerts
+                    </h3>
+                    <AlertVolume detail series={series}
+                      ticks={series.filter((_, i) => i % Math.ceil(series.length / (windows.length > 1 ? 3 : 8)) === 0).map(p => p.time)}
+                      onOpenInterval={onOpenInterval} />
+                  </section>
+                ))}
+              </div>
+            ) : <AlertVolume series={charts.alertVolume} ticks={charts.volumeTicks} onOpenInterval={onOpenInterval} />}
+            {Boolean(windows.length) && <button type="button" onClick={() => setHourly(v => !v)}>{detail ? 'Show hourly view' : 'Show 10-second view'}</button>}
           </Panel>}
           <div className="overview-distributions" data-signatures={Boolean(charts)}>
             <Panel title="By original severity">
