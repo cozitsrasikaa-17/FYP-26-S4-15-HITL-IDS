@@ -1,0 +1,23 @@
+{
+  "file": "Tuesday-10000.jsonl",
+  "hash": "c53f0d1f284cd98e486eb4a39df96de65896409c3978a6921ffaa46fed4ab1e1",
+  "date": "2026-12-21T01:51:06.475Z",
+  "method": "Live Docker PostgreSQL, POST to both authenticated queue responses. Excludes detection and browser rendering.",
+  "id": 14,
+  "imported": 10000,
+  "rejected": 0,
+  "duplicates": 0,
+  "apiMs": 4004.3951000000006,
+  "ms": 4204.710300000001,
+  "q": {
+    "analyst": {
+      "total": 10000,
+      "returned": 25
+    },
+    "lead": {
+      "total": 10000,
+      "returned": 25
+    }
+  },
+  "overview": 10000
+}

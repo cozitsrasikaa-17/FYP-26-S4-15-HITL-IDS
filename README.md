@@ -4,6 +4,10 @@ FYP-26-S4-15. React dashboard (`frontend/`) and FastAPI API (`backend/`) on one 
 This version merges backend v3 (URS features and wireframe layouts) with the deployment and demo parts of the
 `feat/pj-live-alerts` branch. See `CHANGES.md` for what came from where.
 
+## Reproduce the 10,000-alert pilot
+
+Follow the [team pilot guide](pilot/README.md) after starting the app. It includes the verified selection script, measured import time and reviewer checks. Each installation uses its own database.
+
 ## Demo (Windows, recommended)
 
 The demo starts from an empty system ("No alerts yet") and imports the alerts live. All four accounts

@@ -141,12 +141,14 @@ function DistributionDonut({ rows, value, caption, onSelect }) {
   )
 }
 
+const clock = time => new Date(time).toISOString().slice(11, 19)
+
 function VolumeTooltip({ active, payload }) {
   const point = payload?.[0]?.payload
   if (!active || point?.count == null) return null
   return (
     <div className="overview-volume-tooltip">
-      <strong>{captureDay.format(point.time)} · {captureHour.format(point.time)}–{captureHour.format(point.time + 3600000)} UTC</strong>
+      <strong>{captureDay.format(point.time)} · {point.detail ? clock(point.time) : captureHour.format(point.time)}–{point.detail ? clock(point.time + 10000) : captureHour.format(point.time + 3600000)} UTC</strong>
       <span>{number.format(point.count)} alerts{point.outlier && ' · Outlier'}</span>
     </div>
   )
@@ -171,26 +173,26 @@ function gapCaption(ticks = []) {
   return gaps.length ? ` · ${gaps.join(', ')} not replayed` : ''
 }
 
-function AlertVolume({ series, ticks, onOpenInterval }) {
+function AlertVolume({ series, ticks, onOpenInterval, detail }) {
   const [pinned, setPinned] = useState(null)
   const counts = series.map(({ count }) => count).filter((count) => count != null)
   const threshold = outlierThreshold(counts)  // P-29, the same rule on every activity chart
-  const points = series.map((point) => ({ ...point, outlier: point.count > threshold }))
+  const points = series.map((point) => ({ ...point, detail, outlier: point.count > threshold }))
 
   return (
     <>
-      <ThresholdKey>Burst threshold: {threshold} alerts/hour (median + 3×MAD)</ThresholdKey>
+      <ThresholdKey>Burst threshold: {threshold} alerts per {detail ? '10 seconds' : 'hour'} (median + 3×MAD)</ThresholdKey>
       <div className="overview-volume-chart">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={points} margin={{ top: 10, right: 12, bottom: 2, left: 0 }} aria-label="Alerts per hour across capture days"
+          <AreaChart data={points} margin={{ top: 10, right: 12, bottom: 2, left: 0 }} aria-label={detail ? 'Alerts per 10 seconds' : 'Alerts per hour across capture days'}
             style={{ cursor: 'pointer' }}
             onClick={(state) => {
               const point = points[Number(state?.activeTooltipIndex ?? state?.activeIndex)]
               if (point?.count != null) setPinned((current) => (current?.time === point.time ? null : point))
             }}>
             <CartesianGrid vertical={false} stroke="var(--ov-border)" strokeDasharray="3 3" />
-            <XAxis dataKey="time" type="number" domain={['dataMin', 'dataMax']} ticks={ticks} tickFormatter={(time) => captureDay.format(time)} tickLine={false} tickMargin={8} fontSize={11} />
-            <YAxis tickLine={false} axisLine={false} width={33} fontSize={11} allowDecimals={false} />
+            <XAxis dataKey="time" type="number" domain={['dataMin', 'dataMax']} ticks={ticks} tickFormatter={(time) => detail ? clock(time) : captureDay.format(time)} tickLine={false} tickMargin={8} fontSize={11} />
+            <YAxis tickLine={false} axisLine={false} scale={detail ? 'sqrt' : 'linear'} width={52} fontSize={11} allowDecimals={false} />
             <Tooltip content={<VolumeTooltip />} />
             <ReferenceLine y={threshold} stroke="var(--ov-red)" strokeDasharray="4 3" />
             {pinned && <ReferenceLine x={pinned.time} stroke="var(--ov-red)" strokeDasharray="3 3" />}
@@ -200,13 +202,13 @@ function AlertVolume({ series, ticks, onOpenInterval }) {
       </div>
       {pinned && <div className="overview-volume-callout" role="status">
         <div>
-          <strong>{captureDay.format(pinned.time)} {new Date(pinned.time).getUTCFullYear()} · {captureHour.format(pinned.time)}–{captureHour.format(pinned.time + 3600000)} UTC</strong>
+          <strong>{captureDay.format(pinned.time)} {new Date(pinned.time).getUTCFullYear()} · {pinned.detail ? clock(pinned.time) : captureHour.format(pinned.time)}–{pinned.detail ? clock(pinned.time + 10000) : captureHour.format(pinned.time + 3600000)} UTC</strong>
           <span>{number.format(pinned.count)} alerts · {pinned.count - midpoint >= 0 ? '+' : ''}{number.format(pinned.count - midpoint)} vs median ({number.format(midpoint)}){pinned.outlier ? ' · Outlier' : ''}</span>
         </div>
-        {onOpenInterval && <button type="button" onClick={() => onOpenInterval(pinned.time)}>View alerts in this interval</button>}
+        {onOpenInterval && <button type="button" onClick={() => onOpenInterval(Math.floor(pinned.time / 3600000) * 3600000)}>View alerts in this hour</button>}
         <button type="button" className="overview-callout-close" aria-label="Close" onClick={() => setPinned(null)}>×</button>
       </div>}
-      <p className="overview-volume-caption">Capture time (UTC){gapCaption(ticks)} · click an hour for details · outlier threshold {threshold}</p>
+      <p className="overview-volume-caption">Capture time (UTC){detail ? ' (square-root scale)' : gapCaption(ticks)} · click a point for details · outlier threshold {threshold}</p>
     </>
   )
 }
@@ -214,6 +216,9 @@ function AlertVolume({ series, ticks, onOpenInterval }) {
 export default function Overview({ data, range, role, onRangeChange, onOpenQueue, onOpenInterval, charts }) {
   const reviewRows = statuses.map((status) => ({ ...status, count: data.review_status_counts[status.id.replace('-', '_')] ?? 0 }))
   const severityRows = severities.map((row) => ({ ...row, count: data.severity_counts[row.id] ?? 0 }))
+  const [hourly, setHourly] = useState(false)
+  const short = data.short_volume
+  const detail = Boolean(short?.length && !hourly)
   const total = data.total_alerts
   const reviewed = reviewRows.find(({ id }) => id === 'reviewed').count
   const rangeCaption = ranges.find(({ id }) => id === range)?.caption
@@ -250,10 +255,13 @@ export default function Overview({ data, range, role, onRangeChange, onOpenQueue
         <>
           {charts && <Panel
             title="Alert Volume Over Time"
-            description="Alerts per hour · replayed capture days, event time (UTC) · circled hours are above the burst threshold"
-            action={<div className="overview-volume-legend"><span>Alerts per hour</span><span>Outlier</span></div>}
+            description={detail ? captureDay.format(short[0].time) + ' UTC, circled intervals exceed the burst threshold' : 'Alerts per hour (UTC), circled hours exceed the burst threshold'}
+            action={<div className="overview-volume-legend"><span>{detail ? 'Alerts per 10 s' : 'Alerts per hour'}</span><span>Outlier</span></div>}
           >
-            <AlertVolume series={charts.alertVolume} ticks={charts.volumeTicks} onOpenInterval={onOpenInterval} />
+            <AlertVolume key={String(detail)} detail={detail} series={detail ? short : charts.alertVolume}
+              ticks={detail ? short.filter((_, i) => i % Math.ceil(short.length / 8) === 0).map(p => p.time) : charts.volumeTicks}
+              onOpenInterval={onOpenInterval} />
+            {Boolean(short?.length) && <button type="button" onClick={() => setHourly(v => !v)}>{detail ? 'Show hourly view' : 'Show 10-second view'}</button>}
           </Panel>}
           <div className="overview-distributions" data-signatures={Boolean(charts)}>
             <Panel title="By original severity">

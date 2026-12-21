@@ -53,10 +53,23 @@ def overview(range_: str = Query("all", alias="range", pattern="^(all|week|lates
         trends["in-review"].append(upto.count("In Review"))
         trends["reviewed"].append(upto.count("Reviewed"))
 
-    hours = Counter(t.replace(minute=0, second=0, microsecond=0) for t in db.scalars(select(Alert.event_time).where(*scope)))
+    hours = Counter()
+    detail = Counter()
+    for t in db.scalars(select(Alert.event_time).where(*scope)):
+        hours[t.replace(minute=0, second=0, microsecond=0)] += 1
+        if len(detail) <= 180:
+            detail[t.replace(second=t.second // 10 * 10, microsecond=0)] += 1
     days = sorted({h.date() for h in hours})
     epoch = datetime(1970, 1, 1)
     ms = lambda t: int((t - epoch).total_seconds() * 1000)  # noqa: E731
+    # Bound the detailed view to 30 minutes, including empty intervals.
+    short_volume = []
+    if detail and timedelta(0) < max(detail) - min(detail) < timedelta(minutes=30):
+        cursor = min(detail)
+        end = max(detail)
+        while cursor <= end:
+            short_volume.append({"time": ms(cursor), "count": detail[cursor]})
+            cursor += timedelta(seconds=10)
     volume = []
     for index, day in enumerate(days):
         if index and (day - days[index - 1]).days > 1:  # a gap: days that were not replayed
@@ -70,6 +83,7 @@ def overview(range_: str = Query("all", alias="range", pattern="^(all|week|lates
         "range": range_,
         "trends": trends,
         "alert_volume": volume,
+        "short_volume": short_volume,
         "volume_ticks": [ms(datetime.combine(d, datetime.min.time())) for d in days],
         "top_signatures": [{"id": str(sid), "signature_id": sid, "label": sig, "count": n} for sid, sig, n in top],
         "total_alerts": sum(status.values()),
