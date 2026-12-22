@@ -173,7 +173,7 @@ function gapCaption(ticks = []) {
   return gaps.length ? ` · ${gaps.join(', ')} not replayed` : ''
 }
 
-function AlertVolume({ series, ticks, onOpenInterval, detail }) {
+function AlertVolume({ series, ticks, onOpenInterval, detail, singleDay }) {
   const [pinned, setPinned] = useState(null)
   const counts = series.map(({ count }) => count).filter((count) => count != null)
   const threshold = outlierThreshold(counts)  // P-29, the same rule on every activity chart
@@ -191,7 +191,7 @@ function AlertVolume({ series, ticks, onOpenInterval, detail }) {
               if (point?.count != null) setPinned((current) => (current?.time === point.time ? null : point))
             }}>
             <CartesianGrid vertical={false} stroke="var(--ov-border)" strokeDasharray="3 3" />
-            <XAxis dataKey="time" type="number" domain={['dataMin', 'dataMax']} ticks={ticks} tickFormatter={(time) => detail ? clock(time) : captureDay.format(time)} tickLine={false} tickMargin={8} fontSize={11} />
+            <XAxis dataKey="time" type="number" domain={['dataMin', 'dataMax']} ticks={ticks} tickFormatter={(time) => detail ? clock(time) : singleDay ? captureHour.format(time) : captureDay.format(time)} tickLine={false} tickMargin={8} fontSize={11} />
             <YAxis tickLine={false} axisLine={false} scale={detail ? 'sqrt' : 'linear'} width={52} fontSize={11} allowDecimals={false} />
             <Tooltip content={<VolumeTooltip />} />
             <ReferenceLine y={threshold} stroke="var(--ov-red)" strokeDasharray="4 3" />
@@ -218,7 +218,13 @@ export default function Overview({ data, range, role, onRangeChange, onOpenQueue
   const severityRows = severities.map((row) => ({ ...row, count: data.severity_counts[row.id] ?? 0 }))
   const [hourly, setHourly] = useState(false)
   const windows = data.capture_windows?.length ? data.capture_windows : data.short_volume?.length ? [data.short_volume] : []
-  const detail = Boolean(windows.length && !hourly)
+  const [chosenDay, setChosenDay] = useState(null)
+  const series = windows.find(day => day[0].time === chosenDay) ?? windows[0]
+  const detail = Boolean(series && !hourly)
+  const dayStart = series && Math.floor(series[0].time / 86400000) * 86400000
+  const hourlySeries = series
+    ? charts?.alertVolume.filter(p => p.time >= dayStart && p.time < dayStart + 86400000)
+    : charts?.alertVolume
   const total = data.total_alerts
   const reviewed = reviewRows.find(({ id }) => id === 'reviewed').count
   const rangeCaption = ranges.find(({ id }) => id === range)?.caption
@@ -255,23 +261,27 @@ export default function Overview({ data, range, role, onRangeChange, onOpenQueue
         <>
           {charts && <Panel
             title="Alert Volume Over Time"
-            description={detail ? 'Capture time (UTC) · Each day has its own time range and burst threshold.' : 'Alerts per hour (UTC), circled hours exceed the burst threshold'}
+            description={detail ? 'Capture time (UTC) · Circled intervals exceed the burst threshold.' : 'Alerts per hour (UTC), circled hours exceed the burst threshold'}
             action={<div className="overview-volume-legend"><span>{detail ? 'Alerts per 10 s' : 'Alerts per hour'}</span><span>Outlier</span></div>}
           >
-            {detail ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 24 }}>
-                {windows.map(series => (
-                  <section key={series[0].time} style={{ minWidth: 0 }}>
-                    <h3 style={{ margin: '8px 0' }}>
-                      {captureDay.format(series[0].time)} · {number.format(series.reduce((sum, p) => sum + p.count, 0))} alerts
-                    </h3>
-                    <AlertVolume detail series={series}
-                      ticks={series.filter((_, i) => i % Math.ceil(series.length / (windows.length > 1 ? 3 : 8)) === 0).map(p => p.time)}
-                      onOpenInterval={onOpenInterval} />
-                  </section>
-                ))}
-              </div>
-            ) : <AlertVolume series={charts.alertVolume} ticks={charts.volumeTicks} onOpenInterval={onOpenInterval} />}
+            {series && (
+              <label style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 10, margin: '8px 0 14px' }}>
+                Capture day (UTC)
+                <select value={series[0].time} onChange={event => setChosenDay(Number(event.target.value))}
+                  style={{ border: '1px solid #93a9bf', borderRadius: 6, padding: '8px 12px', maxWidth: '100%', font: 'inherit' }}>
+                  {windows.map(day => (
+                    <option key={day[0].time} value={day[0].time}>
+                      {captureDay.format(day[0].time)} · {number.format(day.reduce((sum, p) => sum + p.count, 0))} alerts
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <AlertVolume key={String(dayStart) + String(detail)} detail={detail} singleDay={Boolean(series)}
+              series={detail ? series : hourlySeries}
+              ticks={detail ? series.filter((_, i) => i % Math.ceil(series.length / 8) === 0).map(p => p.time)
+                : series ? hourlySeries.filter((_, i) => i % 3 === 0).map(p => p.time) : charts.volumeTicks}
+              onOpenInterval={onOpenInterval} />
             {Boolean(windows.length) && <button type="button" onClick={() => setHourly(v => !v)}>{detail ? 'Show hourly view' : 'Show 10-second view'}</button>}
           </Panel>}
           <div className="overview-distributions" data-signatures={Boolean(charts)}>
