@@ -134,7 +134,7 @@ export function ReviewRounds() {
     </section>}
 
     <div className="wf-table-wrap"><table className="wf-table">
-      <thead><tr><th>Round</th><th>Batch</th><th>Alerts</th><th>Double-reviewed</th><th>Progress</th><th>Status</th></tr></thead>
+      <thead><tr><th>Round</th><th>Batch</th><th>Alerts</th><th>Selected for double review</th><th>Progress</th><th>Status</th></tr></thead>
       <tbody>{rounds.data.batches.map((b) => {
         const r = byId[b.round_id]
         const pick = () => r && setSelected(r.id)
@@ -159,7 +159,8 @@ export function ReviewRounds() {
           <dl className="ad-facts">
             <dt>Opened · closed</dt><dd>{formatTime(current.opened_at)} · {current.closed_at ? `${formatTime(current.closed_at)} by ${current.closed_by}` : 'still open'}</dd>
             <dt>Reviewers</dt><dd>{current.reviewers.length ? current.reviewers.map((r) => r.username).join(' · ') : 'no decisions yet'}</dd>
-            <dt>Double-review sample</dt><dd>{current.sample_size} alerts · random seed {current.sample_seed ?? '—'} (recorded) · {current.double_reviewed} done</dd>
+            <dt>Double-review sample</dt><dd>{current.double_reviewed} of {current.sample_size} completed · random seed {current.sample_seed ?? '—'}</dd>
+            <dt>Review workload</dt><dd>{current.alerts} first reviews + {current.sample_size} independent second reviews = {current.alerts + current.sample_size} planned decisions</dd>
             <dt>Decisions</dt><dd>{current.decisions} · {current.simulated === current.decisions ? 'labelled simulated' : `${current.simulated} labelled simulated`}, round {current.label}</dd>
             <dt>After closing</dt><dd>{current.status === 'Open' ? 'Round still open' : `${current.late_refused} late decision${current.late_refused === 1 ? '' : 's'} refused and recorded`}</dd>
           </dl>

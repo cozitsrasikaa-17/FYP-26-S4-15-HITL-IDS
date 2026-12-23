@@ -8,7 +8,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import insert, literal, select
 from sqlalchemy.orm import Session
 
 from .config import settings
@@ -219,10 +219,16 @@ def run_import(db: Session, *, user: User, file_name: str, content: bytes, batch
         alert.prev_s_final = None
     db.add_all(created)
     db.flush()  # one batched INSERT ... RETURNING for every new alert
-    db.add_all([StatusChange(alert_id=a.id, previous=None, new="Unreviewed", user_id=None, username="System",
-                             time=batch.imported_at) for a in created])
-    db.add_all([PriorityRecord(alert_id=a.id, time=batch.imported_at, event="Imported", s_base=a.s_base, a_learned=a.a_learned,
-                               s_final=a.s_final, model_version=a.model_version, weights_version=batch.weights_version) for a in created])
+    # Write both histories in the same transaction without sending two extra rows per alert over the network.
+    if created:
+        scope = Alert.import_id == batch.id
+        db.execute(insert(StatusChange.__table__).from_select(
+            ["alert_id", "new", "username", "time"],
+            select(Alert.id, Alert.review_status, literal("System"), literal(batch.imported_at)).where(scope)))
+        db.execute(insert(PriorityRecord.__table__).from_select(
+            ["alert_id", "time", "event", "s_base", "a_learned", "s_final", "model_version", "weights_version"],
+            select(Alert.id, literal(batch.imported_at), literal("Imported"), Alert.s_base, Alert.a_learned,
+                   Alert.s_final, Alert.model_version, Alert.weights_version).where(scope)))
 
     for line, kind, reason, text in sorted(summary.issues):
         db.add(ImportIssue(import_id=batch.id, line=line, kind=kind, reason=reason, content=text))

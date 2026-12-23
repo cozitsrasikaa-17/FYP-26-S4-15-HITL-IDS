@@ -1,7 +1,7 @@
 // Data Import (System Admin): wireframe 07 "Upload EVE File" and wireframe 08 "Data Import – Result"
 // (A-IN-01 to A-IN-06). /admin/imports shows the latest result; /admin/imports/upload opens the upload step.
 import { useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Bar, BarChart, Cell, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { api, formatTime, useApi } from './api.js'
 import { Pager, StateBox, ThresholdKey } from './WireframeUI.jsx'
@@ -41,9 +41,12 @@ function UploadStep({ maxBytes, onDone, onCancel }) {
     form.append('file', file)
     form.append('batch', batch)
     try {
-      onDone(await api('/imports', { method: 'POST', form }))
+      const startTime = performance.now()
+      const receipt = await api('/imports', { method: 'POST', form })
+      onDone(receipt, (performance.now() - startTime) / 1000)
     } catch (failure) {
-      setError(failure.message)
+      setError(failure.status && failure.status < 500 ? failure.message :
+        'Import outcome unknown. Check Data Import history for this file before retrying.')
     } finally {
       setWorking(false)
     }
@@ -130,7 +133,7 @@ function PerMinute({ activity }) {
   </section>
 }
 
-function Result({ result, imports, onSelect, onAnother }) {
+function Result({ result, imports, onSelect, onAnother, timing }) {
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const per = 10
@@ -172,6 +175,7 @@ function Result({ result, imports, onSelect, onAnother }) {
         Security Onion {result.security_onion_version ?? 'not recorded'} · Suricata {result.suricata_version ?? 'not recorded'} · ruleset {result.ruleset ?? 'not recorded'}<br />
         Replay procedure: {result.replay_procedure ?? 'not recorded'}<br />
         File {result.file_name} · {size(result.size_bytes)} · SHA-256 <code title={result.sha256}>{result.sha256.slice(0, 4)}…{result.sha256.slice(-4)}</code><br />
+        {timing?.id === result.id && <>This file only · {count(result.imported)} new alerts · {timing.seconds.toFixed(3)} s from upload to receipt, excluding detection and dashboard rendering<br /></>}
         Batch {result.batch ?? 'not set (imported before batches were required)'} · subnet map {result.zone_map_version} · weights {result.weights_version} · all imports so far: {count(result.all_alerts)} alerts (Overview total)
       </div>
       <div className="wf-box-text">
@@ -189,6 +193,7 @@ function Result({ result, imports, onSelect, onAnother }) {
 }
 
 export function DataImport({ uploadByDefault = false }) {
+  const { state } = useLocation()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const list = useApi('/imports')
@@ -202,12 +207,12 @@ export function DataImport({ uploadByDefault = false }) {
   if (!list.data) return <main className="wf-page"><h1>Data Import</h1><StateBox title="Loading imports…" /></main>
   if (uploadByDefault || !list.data.items.length) {
     return <UploadStep maxBytes={maxBytes} onCancel={() => navigate(list.data.items.length ? '/admin/imports' : '/')}
-      onDone={(result) => { list.reload(); navigate(`/admin/imports?import=${result.id}`) }} />
+      onDone={(result, seconds) => { list.reload(); navigate(`/admin/imports?import=${result.id}`, { state: { timing: { id: result.id, seconds } } }) }} />
   }
   const result = fresh ?? detail.data
   if (detail.error) return <main className="wf-page"><h1>Data Import – Result</h1><StateBox title="Could not load this import" onRetry={detail.reload} tall /></main>
   if (!result) return <main className="wf-page"><h1>Data Import – Result</h1><StateBox title="Loading the import result…" /></main>
-  return <Result key={result.id} result={result} imports={list.data.items}
+  return <Result key={result.id} result={result} imports={list.data.items} timing={state?.timing}
     onSelect={(id) => { setFresh(null); setParams({ import: String(id) }) }}
     onAnother={() => { setFresh(null); navigate('/admin/imports/upload') }} />
 }
