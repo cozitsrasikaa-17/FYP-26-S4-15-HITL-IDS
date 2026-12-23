@@ -310,9 +310,17 @@ def histogram(
     chosen = day if day in days else days[-1]
     start = datetime.fromisoformat(chosen)
     counts = [0] * 24
+    bins = {}
     for t in db.scalars(stmt.where(Alert.event_time >= start, Alert.event_time < start + timedelta(days=1))):
         counts[t.hour] += 1
-    return {"day": chosen, "days": days, "counts": counts}
+        second = t.hour * 3600 + t.minute * 60 + t.second // 10 * 10
+        bins[second] = bins.get(second, 0) + 1
+    result = {"day": chosen, "days": days, "counts": counts}
+    if bins and 0 < max(bins) - min(bins) < 3600:
+        result["detail"] = {"start": min(bins), "counts": [
+            bins.get(s, 0) for s in range(min(bins), max(bins) + 1, 10)
+        ]}
+    return result
 
 
 # ---------------------------------------------------------------- details

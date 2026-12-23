@@ -19,7 +19,7 @@ const modelHints = alert => (alert.badges ?? []).filter(badge => badge.kind !== 
 const CLASSIFICATIONS = ['Confirmed Threat', 'False Positive', 'Needs Investigation', 'Conflicting', 'Unclassified'];
 const ROWS = [10, 25, 50, 100];
 
-const hourLabel = hour => `${String(hour).padStart(2, '0')}:00`;
+const clock = seconds => new Date(seconds * 1000).toISOString().slice(11, 19);
 const dayLabel = day => `${new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })} ${formatDay(day)}`;
 const endpoint = (ip, port) => (port == null ? ip : `${ip.includes(':') ? `[${ip}]` : ip}:${port}`);
 const shortDate = iso => new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: displayPreferences().timezone });
@@ -89,7 +89,7 @@ export default function AlertQueue({ role = 'analyst' }) {
   const dir = get('dir');
   const page = Number(get('page')) || 1;
   const pageSize = Number(get('rows')) || displayPreferences().rows_per_page || 25;
-  const hour = get('hour') === '' ? null : Number(get('hour'));
+  const hour = /^(?:[01]?\d|2[0-3])$/.test(get('hour')) ? Number(get('hour')) : null;
   const selected = location.state?.selected;
 
   function update(changes, { keepPage = false } = {}) {
@@ -109,8 +109,16 @@ export default function AlertQueue({ role = 'analyst' }) {
   const facets = useApi('/alerts/facets');
   const histogram = useApi(`/alerts/histogram${query({ ...filters, classification: undefined, day: get('day') })}`);
   const day = histogram.data?.day;
-  const timeWindow = day && hour !== null
-    ? { from: `${day}T${String(hour).padStart(2, '0')}:00:00Z`, to: new Date(Date.parse(`${day}T00:00:00Z`) + (hour + 1) * 3600000).toISOString() }
+  const [hourly, setHourly] = useState(false);
+  const detail = !hourly && histogram.data?.detail;
+  const step = detail ? 10 : 3600;
+  const start = detail?.start ?? 0;
+  const second = Number(get('second'));
+  const fine = get('second') !== '' && Number.isInteger(second) && second >= 0 && second < 86400;
+  const offset = fine ? second : hour * 3600;
+  const end = offset + (fine ? 10 : 3600);
+  const timeWindow = day && (fine || hour !== null)
+    ? { from: `${day}T${clock(offset)}Z`, to: new Date(Date.parse(`${day}T00:00:00Z`) + end * 1000).toISOString() }
     : {};
   const list = useApi(`/alerts${query({ ...filters, ...timeWindow, order, dir, page, page_size: pageSize })}`);
   // C-AV-06: a new model's scores wait until the analyst presses Refresh. The queue checks every 30 seconds.
@@ -143,19 +151,19 @@ export default function AlertQueue({ role = 'analyst' }) {
     }
   }
 
-  const counts = useMemo(() => histogram.data?.counts ?? Array(24).fill(0), [histogram.data]);
+  const counts = useMemo(() => detail?.counts ?? histogram.data?.counts ?? Array(24).fill(0), [detail, histogram.data]);
   // P-29, the same rule as the Overview, import and source charts (MAD counted as at least 1).
   const spikeThreshold = outlierThreshold(counts);
   const yMax = Math.max(10, Math.ceil(Math.max(...counts) / 50) * 50);
 
   const data = list.data;
   const items = data?.items ?? [];
-  const hasFilters = FILTER_KEYS.some(key => (key === 'assigned' ? filters.assigned : get(key)));
+  const hasFilters = fine || FILTER_KEYS.some(key => (key === 'assigned' ? filters.assigned : get(key)));
   const fromOverview = get('from') === 'overview';  // Back to Overview only when the Overview opened this view (PUM 4.4.2)
   // Back to Heatmap reopens the cell that opened this view (signature × source zone, same checkpoint).
   const fromHeatmap = get('from') === 'heatmap';
   const heatmapBack = `/analytics${query({ view: 'heatmap', cp: get('cp'), sig: get('q'), zone: get('src_zone') })}`;
-  const inInterval = hour !== null && Boolean(day);
+  const inInterval = (fine || hour !== null) && Boolean(day);
   const total = data?.total ?? 0;
   // Wireframes 11 and 15: the first number and the count line follow the filter that defines the view.
   const firstStat = filters.assigned === 'me' ? { value: total, label: 'assigned to me' }
@@ -201,27 +209,34 @@ export default function AlertQueue({ role = 'analyst' }) {
       <section className="aq-top">
         <div className="aq-card aq-chart-card">
           <div className="aq-chart-head">
-            <h2>Alerts per hour</h2>
+            <h2>Alerts per {detail ? '10 seconds' : 'hour'} · {counts.reduce((a,b) => a+b, 0).toLocaleString()} on this day</h2>
+            {histogram.data?.detail && <button type="button" className="wf-button" onClick={() => {
+              setHourly(!hourly); update({ hour: null, second: null });
+            }}>{detail ? 'Show hourly view' : 'Show capture detail'}</button>}
             {day ? <div className="aq-day" role="group" aria-label="Chart day">
-              <button type="button" aria-label="Previous day with alerts" disabled={dayIndex <= 0} onClick={() => update({ day: days[dayIndex - 1], hour: null })}>‹</button>
+              <button type="button" aria-label="Previous day with alerts" disabled={dayIndex <= 0} onClick={() => update({ day: days[dayIndex - 1], hour: null, second: null })}>‹</button>
               <span aria-live="polite">{dayLabel(day)} <small>UTC</small></span>
-              <button type="button" aria-label="Next day with alerts" disabled={dayIndex < 0 || dayIndex >= days.length - 1} onClick={() => update({ day: days[dayIndex + 1], hour: null })}>›</button>
+              <button type="button" aria-label="Next day with alerts" disabled={dayIndex < 0 || dayIndex >= days.length - 1} onClick={() => update({ day: days[dayIndex + 1], hour: null, second: null })}>›</button>
             </div> : <span className="aq-day-none">No alerts yet</span>}
           </div>
-          {counts.some(Boolean) && <ThresholdKey>Burst threshold: {spikeThreshold} alerts/hour (median + 3×MAD) · circled hours are above it</ThresholdKey>}
+          {counts.some(Boolean) && <ThresholdKey>Burst threshold: {spikeThreshold} alerts per {detail ? '10 seconds' : 'hour'} (median + 3×MAD) · circles mark bursts</ThresholdKey>}
           <div className="aq-chart">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={counts.map((count, index) => ({ hour: index, count }))} margin={{ top: 8, right: 10, bottom: 0, left: -22 }}
                 accessibilityLayer={false} style={{ cursor: 'pointer' }}
                 onClick={state => {
                   const value = Number(state?.activeTooltipIndex ?? state?.activeIndex);
-                  if (Number.isInteger(value) && value >= 0 && value <= 23) update({ hour: hour === value ? null : value });
+                  if (Number.isInteger(value) && value >= 0 && value < counts.length) {
+                    const slot = start + value * step;
+                    update({ day, hour: detail || hour === value ? null : value,
+                      second: detail && !(fine && second === slot) ? slot : null });
+                  }
                 }}>
                 <CartesianGrid vertical={false} stroke="#e2e8f0" strokeDasharray="3 3" />
-                <XAxis dataKey="hour" type="number" domain={[0, 23]} ticks={[0, 3, 6, 9, 12, 15, 18, 21]} tickFormatter={v => String(v).padStart(2, '0')} tick={{ fontSize: 10 }} tickLine={false} />
+                <XAxis dataKey="hour" type="number" domain={[0, counts.length - 1]} ticks={detail ? counts.map((_,i) => i).filter(i => i % Math.ceil(counts.length/7) === 0 || i === counts.length-1) : [0,3,6,9,12,15,18,21]} interval="preserveStartEnd" tickFormatter={v => detail ? clock(start + v * step) : String(v).padStart(2, '0')} tick={{ fontSize: 10 }} tickLine={false} />
                 <YAxis domain={[0, yMax]} ticks={[0, yMax / 2, yMax]} tick={{ fontSize: 10 }} tickLine={false} axisLine={false} />
-                <Tooltip labelFormatter={v => `${hourLabel(v)}–${hourLabel((v + 1) % 24)} UTC · click to filter`} formatter={v => [v, 'Alerts']} />
-                {hour !== null && <ReferenceArea x1={hour} x2={Math.min(hour + 1, 23)} fill="#1d4ed8" fillOpacity={0.25} ifOverflow="visible" />}
+                <Tooltip labelFormatter={v => `${clock(start + v * step)}–${clock(start + (Number(v)+1) * step)} UTC · click to filter`} formatter={v => [v, 'Alerts']} />
+                {inInterval && <ReferenceArea x1={(offset-start)/step - 0.5} x2={(end-start)/step - 0.5} fill="#1d4ed8" fillOpacity={0.25} ifOverflow="hidden" />}
                 {counts.some(Boolean) && <ReferenceLine y={spikeThreshold} stroke="#dc2626" strokeDasharray="4 3" />}
                 <Area type="linear" dataKey="count" stroke="#2f6db5" strokeWidth={1.5} fill="#dbe5f3" isAnimationActive={false}
                   dot={({ cx, cy, payload, index }) => payload.count > spikeThreshold
@@ -297,7 +312,7 @@ export default function AlertQueue({ role = 'analyst' }) {
             {filters.classification && <Chip label={`Classification: ${filters.classification}`} onRemove={() => update({ classification: null })} />}
             {filters.status && <Chip label={`Status: ${filters.status}`} onRemove={() => update({ status: null })} />}
             {filters.src_zone && <Chip label={`Source zone: ${filters.src_zone}`} onRemove={() => update({ src_zone: null })} />}
-            {hour !== null && day && <Chip label={`Time: ${dayLabel(day)} · ${hourLabel(hour)}–${hourLabel((hour + 1) % 24)} UTC`} onRemove={() => update({ hour: null })} />}
+            {inInterval && <Chip label={`Time: ${dayLabel(day)} · ${clock(offset)}–${clock(end)} UTC`} onRemove={() => update({ hour: null, second: null })} />}
             <button type="button" className="aq-link" onClick={clearFilters}>Clear all</button>
           </>}
           {fromOverview && <Link className="aq-link aq-back" to="/">← Back to Overview</Link>}

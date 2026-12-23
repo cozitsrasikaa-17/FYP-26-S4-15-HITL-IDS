@@ -14,7 +14,8 @@
 .aq-day button:hover:not(:disabled) { border-color: #3b6ea8; }
 .aq-day button:disabled { color: #c3c9d1; cursor: default; }
 .aq-day-none { color: #6b7280; font-size: 12px; }
-.aq-chart { height: 96px; margin-top: 4px; }
+.aq-chart { height: 170px; margin-top: 6px; }
+.aq-chart-head { flex-wrap: wrap; }
 .aq-stats { display: grid; align-content: start; gap: 14px; }
 .aq-stats > span { color: #53647e; font-size: 12px; }
 .aq-stats > div { display: flex; gap: 32px; }
