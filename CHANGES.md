@@ -1,3 +1,18 @@
+# Update 19: Analyst search and suggestions
+
+| Request | What changed |
+| --- | --- |
+| Find alerts by attack name | Search checks signatures and categories. Typing `SQLi` also finds “SQL injection”, `XSS` finds “cross-site scripting” and `Port Scan` finds “portscan”. The search also recognises DoS, DDoS, brute force, malware, ransomware and botnet. |
+| Find SSH traffic | `SSH` finds alerts tagged with the SSH application protocol even when the signature says “stream warning”. Use `port:22` to find alerts with source or destination port 22. An SSH match alone does not establish a brute-force attack. |
+| Find alerts by severity or review status | Type `High`, `Medium` or `Low` for the original severity, or `Unreviewed`, `In Review` or `Reviewed` for the current status. Existing queue filters still apply. |
+| Suggest search terms as I type | The top bar and Alert Queue suggest example searches. A suggestion can return zero results. For example, searching for `DDoS` returns no rows when the current queue has no matching detections. |
+
+API: The existing `q` search parameter accepts the new terms. No migration. No alerts were added or reclassified.
+
+Tests: 18 search cases in `test_queue_terms.py` and the existing queue paging, sorting and search test passed on SQLite. Frontend build passed.
+
+---
+
 # Update 18: activity-outlier rule as parameter P-29; back links in one style
 
 | Request | What changed |
