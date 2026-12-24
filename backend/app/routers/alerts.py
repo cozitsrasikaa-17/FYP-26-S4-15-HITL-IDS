@@ -108,6 +108,17 @@ def double_review_ids(db: Session, alert_ids: list[int]) -> set[int]:
                           .where(ReviewRound.status == "Open", RoundSample.alert_id.in_(alert_ids))))
 
 
+ATTACK_TERMS = (
+    ("dos", "denial of service", "denial-of-service"),
+    ("ddos", "distributed denial of service", "distributed denial-of-service"),
+    ("brute force", "brute-force", "bruteforce"),
+    ("port scan", "portscan", "port-scan", "port scanning"),
+    ("sql injection", "sqli", "sql-injection"),
+    ("xss", "cross site scripting", "cross-site scripting"),
+    ("malware",), ("ransomware",), ("botnet",), ("ssh",),
+)
+
+
 def filtered(q: str | None, severity: int | None, status: str | None, category: str | None,
              start: datetime | None, end: datetime | None):
     conditions = []
@@ -116,6 +127,24 @@ def filtered(q: str | None, severity: int | None, status: str | None, category: 
         term = "%" + typed.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"  # typed % and _ are literal
         matches = [func.lower(Alert.signature).like(term, escape="\\"), func.lower(Alert.src_ip).like(term, escape="\\"),
                    func.lower(Alert.dest_ip).like(term, escape="\\"), cast(Alert.signature_id, String).like(term, escape="\\")]
+        protocol = func.lower(Alert.app_proto) == typed
+        matches.extend([protocol, func.lower(Alert.protocol) == typed,
+                        func.lower(Alert.category).like(term, escape="\\")])
+        aliases = next((group for group in ATTACK_TERMS if typed in group), None)
+        if aliases:
+            # Only fixed aliases enter the regex. Match complete words on SQLite and PostgreSQL.
+            pattern = "(^|[^a-z0-9])(" + "|".join(aliases) + ")([^a-z0-9]|$)"
+            matches = [protocol, func.lower(Alert.signature).regexp_match(pattern),
+                       func.lower(Alert.category).regexp_match(pattern)]
+        levels = {"high": 1, "medium": 2, "low": 3}
+        states = {s.lower(): s for s in REVIEW_STATUSES}
+        if typed in levels:
+            matches = [Alert.severity == levels[typed]]
+        elif typed in states:
+            matches = [Alert.review_status == states[typed]]
+        port = typed.removeprefix("port:").strip()
+        if typed.startswith("port:") and port.isascii() and port.isdecimal() and len(port) <= 5 and int(port) <= 65535:
+            matches = [Alert.src_port == int(port), Alert.dest_port == int(port)]
         if typed.removeprefix("#").isdigit() and len(typed) <= 18:  # "#308" or "308" also finds alert 308
             matches.append(Alert.id == int(typed.removeprefix("#")))
         conditions.append(or_(*matches))

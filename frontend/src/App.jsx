@@ -1,3 +1,4 @@
+import SearchTerms from './SearchTerms'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
@@ -288,7 +289,8 @@ export default function App() {
           navigate(q ? `/queue?${new URLSearchParams({ q })}` : '/queue')
         }}>
           <Search size={15} aria-hidden="true" />
-          <input name="q" type="search" maxLength={200} placeholder="Search alerts, IPs, signatures" aria-label="Search alerts, IPs, signatures" title="Alert ID (#308), IP or signature" />
+          <SearchTerms id="header-terms" />
+          <input list="header-terms" name="q" type="search" maxLength={200} placeholder="Search alerts, IPs, signatures" aria-label="Search alerts, IPs, signatures" title="Try SSH, port:22, High, Reviewed, an IP or #308" />
         </form> : <span className="topbar-search-space" aria-hidden="true" />}
         <ModelStatus path={path} />
         <div className="workspace-role-control">

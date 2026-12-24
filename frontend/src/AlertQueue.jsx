@@ -1,3 +1,4 @@
+import SearchTerms from './SearchTerms'
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Area, AreaChart, CartesianGrid, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -258,7 +259,8 @@ export default function AlertQueue({ role = 'analyst' }) {
       <form className="aq-filters" onSubmit={event => { event.preventDefault(); update({ q: new FormData(event.currentTarget).get('q') }); }}>
         <label className="aq-search">
           <Search size={14} aria-hidden="true" />
-          <input name="q" key={filters.q} defaultValue={filters.q} aria-label="Search signature, signature ID or IP" placeholder="Search signature, IP"
+          <SearchTerms id="queue-terms" />
+          <input list="queue-terms" name="q" key={filters.q} defaultValue={filters.q} aria-label="Search signature, signature ID or IP" placeholder="Search alerts or port:22" maxLength={200}
             onBlur={event => { if (event.target.value !== filters.q) update({ q: event.target.value }); }} />
         </label>
         <select aria-label="Original severity" value={filters.severity} onChange={event => update({ severity: event.target.value })}>
@@ -331,7 +333,7 @@ export default function AlertQueue({ role = 'analyst' }) {
           <span className="aq-empty-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><circle cx="11.5" cy="8.5" r="5" /><path d="M7.8 12.2 3.5 16.5" /></svg>
           </span>
-          {hasFilters ? <><h3>No matching alerts</h3><p>Try a different search or clear the filters.</p>
+          {hasFilters ? <><h3>No matching alerts</h3><p>Suggestions are search terms. Only matching alerts in the current queue appear here. Try another term or clear filters.</p>
             <button type="button" className="aq-button aq-primary aq-empty-button" onClick={clearFilters}>Clear filters</button></>
             : <><h3>No alerts</h3><p>Alerts appear here after the System Admin imports an EVE file.</p></>}
         </div>
