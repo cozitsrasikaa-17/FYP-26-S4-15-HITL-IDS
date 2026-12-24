@@ -1,3 +1,15 @@
+# Update 21: planned review batches for the existing 10,000 alerts
+
+| Request | What changed |
+| --- | --- |
+| Keep the Overview total at 10,000 | The proposed split uses the existing alerts. B0 gets 1,000 for the pilot, B1 through B4 get 2,000 each and B5 gets 1,000 for final evaluation. No additional import is needed. |
+| Preserve work already done | Keep alerts with decisions or reviews in progress in their original rounds. Back up the existing assignments and record any changes to the double-review samples. |
+| Protect the final evaluation | Keep B5 out of review and training. Check for prior reviewer exposure and overlapping flows before treating the holdout as independent. |
+
+Status: planning only. The hosted assignments have not been changed. Moving alerts between batches keeps the original Suricata severities and signatures.
+
+---
+
 # Update 20: capture charts, import timing and review progress
 
 | Request | What changed |
