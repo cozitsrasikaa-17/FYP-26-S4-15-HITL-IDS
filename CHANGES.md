@@ -1,3 +1,19 @@
+# Update 20: capture charts, import timing and review progress
+
+| Request | What changed |
+| --- | --- |
+| See one capture day at a time | On Overview, choose a UTC day to see one full-width chart and that day's alert count. Short captures use 10-second intervals so bursts are easier to see. “Show hourly view” returns to the hourly chart. |
+| Find the alerts behind a spike | In the Alert Queue, click a 10-second interval or an hour to filter the list. The time filter shows the exact UTC range. Remove it to return to the other active filters. |
+| Check how long an import took | Data Import shows how many new alerts the file added and the time from upload to receipt. If the outcome is unclear, the page asks you to check import history before retrying. |
+| Keep each alert's history separate | The importer creates an initial “Unreviewed” entry and a priority record for each new alert. Importing a second batch leaves the first batch's history intact. |
+| See how much review work remains | Review Rounds separates alerts selected for double review from completed second reviews. For example, 5,000 alerts with a 20% sample require 5,000 first reviews and 1,000 independent second reviews, or 6,000 decisions in total. |
+
+Tests: `test_import_history.py` checks the initial status and priority records across two batches. The [Tuesday pilot](pilot/README.md) includes steps to reproduce the import.
+
+[Recorded pilot result](pilot/live-tuesday-10k-result.json): local Docker and PostgreSQL imported 10,000 prepared Tuesday alerts with no duplicates or rejections. Both authenticated queues reported 10,000 alerts within 4.21 seconds of starting the upload. The timer excluded Suricata detection and browser rendering. The full PCAP-to-dashboard target of 60 seconds still needs a separate test.
+
+---
+
 # Update 19: Analyst search and suggestions
 
 | Request | What changed |
