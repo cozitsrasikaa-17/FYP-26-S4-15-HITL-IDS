@@ -1,0 +1,24 @@
+/* Shared date-range control (DateRangePicker.jsx): same size and look on every page. */
+.dr { position: relative; display: inline-flex; }
+.dr-button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; border: 1px solid #b8bec6;
+  border-radius: 0; background: #fff; color: #17263c; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.dr-button:hover { border-color: #3b6ea8; }
+.dr-button[data-chosen] { border-color: #3b6ea8; }
+.dr-button svg { flex: none; color: #4b5563; }
+.dr-button small { padding: 1px 5px; border: 1px solid #d5d9dd; border-radius: 3px; color: #5b6472; font-size: 11px; }
+.dr-panel { position: absolute; z-index: 40; top: calc(100% + 4px); left: 0; display: grid; gap: 10px; width: 320px; padding: 14px;
+  border: 1px solid #b8bec6; border-radius: 6px; background: #fff; box-shadow: 0 8px 22px rgb(15 23 42 / 14%); color: #17263c; font-size: 13px; }
+.dr-panel[data-align="right"] { right: 0; left: auto; }
+.dr-panel > strong { font-size: 14px; }
+.dr-panel p { margin: 0; color: #5b6472; line-height: 1.45; }
+.dr-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dr-fields label { display: grid; gap: 4px; color: #5b6472; }
+.dr .dr-fields input { min-width: 0; min-height: 36px; padding: 4px 8px; border: 1px solid #b8bec6; border-radius: 0; background: #fff; color: #17263c; font: inherit; }
+.dr-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.dr-quick button { padding: 5px 10px; border: 1px solid #c9d3df; border-radius: 999px; background: #f4f7fb; color: #1f3a5f; font: inherit; font-size: 12px; cursor: pointer; }
+.dr-quick button:hover { border-color: #3b6ea8; }
+.dr-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; border-top: 1px solid #eef0f2; }
+.dr-actions button { min-height: 34px; padding: 5px 14px; border: 1px solid #b8bec6; background: #fff; color: #17263c; font: inherit; cursor: pointer; }
+.dr-actions .dr-primary { border-color: #1f3a5f; background: #1f3a5f; color: #fff; font-weight: 600; }
+.workspace-filters .dr-field { flex: 0 1 auto; max-width: none; }
+.workspace-filters .dr-button { min-height: 36px; font-size: 13px; }

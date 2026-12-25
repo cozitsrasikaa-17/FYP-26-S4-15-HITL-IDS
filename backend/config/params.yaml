@@ -1,0 +1,93 @@
+# TriageKite parameters (URS Section 6.11.5 parameter register).
+# Values marked "URS" are fixed by the URS. Values marked "TEAM TO CONFIRM" are
+# placeholders: the URS does not yet list them, so agree them before formal evaluation.
+
+version: w1
+
+baseline:                       # P-10 (URS)
+  weights:
+    severity: 0.60
+    category: 0.25
+    recurrence: 0.15
+  # Suricata severity -> mapped severity factor (0..1). TEAM TO CONFIRM.
+  severity_map:
+    1: 1.0
+    2: 0.6
+    3: 0.3
+  # Category -> category weight (0..1). Unlisted categories use default_category_weight. TEAM TO CONFIRM.
+  category_weights:
+    "A Network Trojan was detected": 1.0
+    "Attempted Administrator Privilege Gain": 1.0
+    "Successful Administrator Privilege Gain": 1.0
+    "Web Application Attack": 0.9
+    "Attempted Denial of Service": 0.8
+    "Denial of Service": 0.8
+    "Attempted User Privilege Gain": 0.8
+    "Attempted Information Leak": 0.6
+    "Detection of a Network Scan": 0.5
+    "Potential Corporate Privacy Violation": 0.4
+    "Potentially Bad Traffic": 0.4
+    "Misc activity": 0.3
+    "Generic Protocol Command Decode": 0.2
+    "Not Suspicious Traffic": 0.1
+  default_category_weight: 0.5
+  # Recurrence: earlier alerts with the same signature in the previous 24 hours (URS),
+  # turned into a 0..1 factor as min(count / recurrence_cap, 1). Cap: TEAM TO CONFIRM.
+  recurrence_window_hours: 24
+  recurrence_cap: 10
+
+learning:                       # P-01 to P-09 (URS)
+  min_labels: 60                # P-01
+  validation_share: 0.20        # P-02, chronological: the latest 20% by alert event time
+  max_depth: 4                  # P-03
+  min_samples_leaf: 5           # P-04
+  random_state: 42
+  leaf_support: 10              # P-05
+  adjustment_c: 20              # P-06
+  min_balanced_accuracy: 0.60   # P-09
+  min_validation_per_class: 5   # P-09
+  top_signatures: 10            # top-N signature IDs kept as features; the rest are "other"
+  change_points: 5              # P-12 Rose / Fell
+  fp_badge_below: 0.2           # P-12 Model suggests FP
+
+rounds:
+  double_review_share: 0.20     # B-SF-03
+
+similar_alerts:                 # P-11 (URS)
+  window_days: 7
+  min_resolved: 5
+  max_listed: 20
+
+security:                       # P-23 to P-25 (URS). Shown read-only in Preferences.
+  idle_timeout_minutes: 30
+  lockout_failures: 5
+  lockout_minutes: 15
+  min_password_length: 12
+  absolute_session_hours: 12
+
+imports:                        # P-26 (URS)
+  max_bytes: 104857600          # 100 MB
+  allowed_extensions: [".json", ".jsonl", ".ndjson", ".eve"]
+  batches: ["B0", "B1", "B2", "B3", "B4", "B5"]
+  holdout_batch: "B5"           # never reviewed (URS 11.3)
+
+activity_outlier:               # P-29 (TEAM TO CONFIRM: add to the URS register). Activity charts (Overview, Alert Queue,
+  # Alert Details, Data Import, Analytics) circle a count above median + mad_multiplier × MAD, with MAD counted as at
+  # least min_mad so a flat series does not mark every small bump. Display only: never used for scoring or learning.
+  mad_multiplier: 3
+  min_mad: 1
+
+evaluation:                     # P-28
+  # Set to true (or TK_CONFIG_FROZEN=1) when the formal evaluation configuration is frozen:
+  # scoring weights can then no longer be edited until the evaluation is complete (C-SC-02).
+  config_frozen: false
+
+flags:                          # suspicious feedback rules (NFR-SEC-13); flagged records skip learning until cleared
+  high_severity_fp: {count: 5, minutes: 15}     # many severity-1 alerts marked False Positive in a short time
+  rapid_decisions: {count: 10, minutes: 2}      # many decisions faster than a person can review
+  threat_reversals: {count: 5, minutes: 60}     # Confirmed Threat revised to False Positive many times in one session
+
+groups:                         # candidate recurring groups (C-AV-08)
+  min_alerts: 20
+  min_fp_labels: 10
+  min_checkpoints: 2

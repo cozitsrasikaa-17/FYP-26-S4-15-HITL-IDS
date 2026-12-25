@@ -1,0 +1,13 @@
+{
+  "range": "all",
+  "total_alerts": 1,
+  "review_status_counts": {
+    "unreviewed": 1,
+    "in_review": 0,
+    "reviewed": 0
+  },
+  "severity_counts": {"1": 0, "2": 0, "3": 1},
+  "category_counts": [{"category": "Uncategorised", "count": 1}],
+  "reviews_per_day": [],
+  "latest_unreviewed_severity_1_alerts": []
+}

@@ -1,0 +1,19 @@
+# Serves the built dashboard and forwards /api to the backend, on one origin (same as the Vercel setup).
+:8080 {
+    handle /api/* {
+        reverse_proxy backend:8000
+    }
+
+    handle {
+        root * /srv
+        # The dashboard's own security headers (the API sets its own on /api).
+        header {
+            Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+            X-Content-Type-Options nosniff
+            X-Frame-Options DENY
+            Referrer-Policy no-referrer
+        }
+        try_files {path} /index.html
+        file_server
+    }
+}

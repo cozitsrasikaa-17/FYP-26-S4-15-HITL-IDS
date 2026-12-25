@@ -1,0 +1,11 @@
+# Subnet -> zone map (A-IN-06, A08). The most specific matching range wins.
+# A valid address with no match is "External"; an address that cannot be parsed is "Unknown".
+# A changed map applies only to later imports; each import records this version.
+version: z1
+ranges:
+  - cidr: 192.168.10.0/27
+    zone: Clients
+  - cidr: 192.168.10.48/28
+    zone: Servers
+  - cidr: 192.168.10.0/24
+    zone: Internal LAN

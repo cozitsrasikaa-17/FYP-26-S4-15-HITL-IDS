@@ -1,0 +1,14 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.env
+backend/data/
+.pytest_cache/
+*.db
+.venv/
+.vercel/
+.env*.local
+
+/Tuesday-10000.jsonl
+/TriageKite-CIC2017-*.zip
