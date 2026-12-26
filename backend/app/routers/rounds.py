@@ -42,7 +42,7 @@ def _cell(value) -> str:
 def round_row(db: Session, r: ReviewRound) -> dict:
     alerts = db.scalar(select(func.count()).select_from(Alert).where(Alert.batch_label == r.batch_label))
     decisions = db.scalar(select(func.count()).select_from(Feedback).where(Feedback.round_id == r.id))
-    sample = list(db.scalars(select(RoundSample.alert_id).where(RoundSample.round_id == r.id)))
+    sample = list(db.scalars(select(RoundSample.alert_id).join(Alert, Alert.id == RoundSample.alert_id).where(Alert.batch_label == r.batch_label, RoundSample.round_id == r.id)))
     done = 0
     if sample:
         reviewers = db.execute(select(Feedback.alert_id, func.count(func.distinct(Feedback.analyst_id)))
@@ -142,7 +142,7 @@ def close_round(round_id: int, admin: User = Depends(require_roles(*ADMIN)), db:
 def template(round_id: int, _admin: User = Depends(require_roles(*ADMIN)), db: Session = Depends(get_db)) -> Response:
     """One row per alert in the batch; double-review alerts appear twice, once per reviewer slot."""
     r = get_round(db, round_id)
-    sample = set(db.scalars(select(RoundSample.alert_id).where(RoundSample.round_id == r.id)))
+    sample = set(db.scalars(select(RoundSample.alert_id).join(Alert, Alert.id == RoundSample.alert_id).where(Alert.batch_label == r.batch_label, RoundSample.round_id == r.id)))
     order = list(db.scalars(select(Alert).where(Alert.batch_label == r.batch_label).order_by(Alert.id)))
     random.Random(r.sample_seed or 0).shuffle(order)  # shuffled review order (URS 7.1)
     buffer = io.StringIO()
@@ -251,3 +251,79 @@ async def import_feedback(round_id: int, file: UploadFile = File(...), admin: Us
     db.commit()
     return {"round": round_row(db, r), "imported": len(imported), "rejected": rejected[:500], "rejected_count": len(rejected),
             "blank_rows": skipped_blank, "sample": [record_row(x) for x in imported[:5]]}
+
+# One-time pilot split. Retain both the original import receipts and append-only samples.
+@router.post("/split-pilot")
+def split_pilot(admin: User = Depends(require_roles(*ADMIN)), db: Session = Depends(get_db)):
+    import json
+    from collections import Counter, defaultdict
+    from sqlalchemy import text, update
+    from ..models import Assignment, BatchRanking, Checkpoint, GroundTruth, StatusChange, SystemState
+
+    def require(ok):
+        if not ok:
+            raise ApiError(409, "split_unavailable", "Cannot safely split this pilot. Check rounds, review history and flow counts.")
+
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SET LOCAL lock_timeout = '3s'"))
+        db.execute(text("LOCK TABLE alerts, review_rounds, round_samples, feedback, assignments, status_changes, "
+                        "batch_rankings, checkpoints, ground_truth IN SHARE ROW EXCLUSIVE MODE"))
+    key = "pilot_split_v1"
+    require(db.get(SystemState, key) is None)
+    for model in (BatchRanking, Checkpoint, GroundTruth):
+        require(db.scalar(select(model.id).limit(1)) is None)
+    rounds = {r.batch_label: r for r in db.scalars(select(ReviewRound))}
+    require(set(rounds) == {"B0", "B1"} and all(r.status == "Open" and r.sample_share == .2 for r in rounds.values()))
+    rows = db.execute(select(Alert.id, Alert.batch_label, Alert.flow_id, Alert.review_status).order_by(Alert.id)).all()
+    original = {a: b for a, b, _, _ in rows}
+    require(Counter(original.values()) == {"B0": 5000, "B1": 5000})
+    protected = {a for a, _, _, state in rows if state != "Unreviewed"}
+    protected.update(db.scalars(select(Feedback.alert_id)))
+    protected.update(db.scalars(select(Assignment.alert_id)))
+    protected.update(db.scalars(select(StatusChange.alert_id).where(StatusChange.previous.is_not(None))))
+    seed = secrets.randbits(32)
+    rng = random.Random(seed)
+    flows = defaultdict(list)
+    for a, _, flow, _ in rows:
+        if flow:
+            flows[flow].append(a)
+    # Choose whole flows before sampling the remaining batches. Bound the subset sum to 1,000.
+    candidates = [ids for ids in flows.values() if protected.isdisjoint(ids)]
+    rng.shuffle(candidates)
+    ways = {0: []}
+    for ids in candidates:
+        for size in list(ways):
+            n = size + len(ids)
+            if n <= 1000 and n not in ways:
+                ways[n] = ways[size] + ids
+        if 1000 in ways:
+            break
+    require(1000 in ways)
+    plan = {"B5": set(ways[1000])}
+    samples = {}
+    for b, count in (("B0", 1000), ("B1", 2000)):
+        ids = {a for a in original if original[a] == b}
+        sample = set(db.scalars(select(RoundSample.alert_id).where(RoundSample.round_id == rounds[b].id)))
+        require(len(sample) == 1000 and sample <= ids)
+        samples[b] = sorted(sample)
+        plan[b] = set()
+        for pool, target in ((sample, count // 5), (ids - sample, count * 4 // 5)):
+            keep = pool & protected
+            available = sorted(pool - keep - plan["B5"])
+            require(0 <= target - len(keep) <= len(available))
+            plan[b].update(keep, rng.sample(available, target - len(keep)))
+    rest = sorted(set(original).difference(*plan.values()))
+    require(len(rest) == 6000 and protected.isdisjoint(rest))
+    rng.shuffle(rest)
+    for i in range(3):
+        plan[f"B{i+2}"] = set(rest[i*2000:(i+1)*2000])
+    backup = dict(original=original, samples=samples, seed=seed, protected=sorted(protected))
+    db.add(SystemState(key=key, value=json.dumps(backup)))
+    db.flush()
+    for b in ("B2", "B3", "B4", "B5"):
+        db.execute(update(Alert).where(Alert.id.in_(plan[b])).values(batch_label=b))
+    counts = dict(db.execute(select(Alert.batch_label, func.count()).group_by(Alert.batch_label)).all())
+    require(counts == {b: len(ids) for b, ids in plan.items()})
+    audit(db, "Pilot batches split", user=admin, target=key, detail=f"Original assignments and samples saved. Split seed {seed}. {counts}")
+    db.commit()
+    return counts

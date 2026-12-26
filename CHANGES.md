@@ -1,12 +1,12 @@
-# Update 21: planned review batches for the existing 10,000 alerts
+# Update 21: Admin review batch split for the existing 10,000 alerts
 
 | Request | What changed |
 | --- | --- |
-| Keep the Overview total at 10,000 | The proposed split uses the existing alerts. B0 gets 1,000 for the pilot, B1 through B4 get 2,000 each and B5 gets 1,000 for final evaluation. No additional import is needed. |
+| Keep the Overview total at 10,000 | In Review Rounds, an Admin can choose **Split into six batches** once for the open 5,000 + 5,000 pilot. B0 gets 1,000 for the pilot, B1 through B4 get 2,000 each and B5 gets 1,000 for final evaluation. No additional import is needed. |
 | Preserve work already done | Keep alerts with decisions or reviews in progress in their original rounds. Back up the existing assignments and record any changes to the double-review samples. |
 | Protect the final evaluation | Keep B5 out of review and training. Check for prior reviewer exposure and overlapping flows before treating the holdout as independent. |
 
-Status: planning only. The hosted assignments have not been changed. Moving alerts between batches keeps the original Suricata severities and signatures.
+Pause reviews before confirming. The split saves the old assignments and samples in system_state under pilot_split_v1. Existing double-review lists retain only members still in that batch (200 for B0 and 400 for B1). Download fresh CSV templates and open B2–B4 separately. B5 uses separate flow IDs but may have been visible before the split. Moving alerts between batches keeps the original Suricata severities and signatures.
 
 ---
 

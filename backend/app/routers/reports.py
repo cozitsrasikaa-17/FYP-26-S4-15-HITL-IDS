@@ -50,7 +50,7 @@ def fleiss_kappa(matrix: list[list[int]]) -> float | None:
 
 def round_pairs(db: Session, review_round: ReviewRound) -> list[tuple[Feedback, Feedback]]:
     """For each double-review sample alert, the latest decision of its first two reviewers in the round."""
-    sample = set(db.scalars(select(RoundSample.alert_id).where(RoundSample.round_id == review_round.id)))
+    sample = set(db.scalars(select(RoundSample.alert_id).join(Alert, Alert.id == RoundSample.alert_id).where(Alert.batch_label == review_round.batch_label, RoundSample.round_id == review_round.id)))
     latest: dict[int, dict[int, Feedback]] = defaultdict(dict)
     first_seen: dict[int, dict[int, tuple]] = defaultdict(dict)
     for record in db.scalars(select(Feedback).where(Feedback.round_id == review_round.id,
@@ -125,7 +125,7 @@ def round_quality(label: str | None = Query(None, alias="round"), _user: User = 
     pairs = round_pairs(db, chosen)
     matrix, agreed = agreement_of(pairs)
     total = sum(map(sum, matrix))
-    sample_size = db.scalar(select(func.count()).select_from(RoundSample).where(RoundSample.round_id == chosen.id))
+    sample_size = db.scalar(select(func.count()).select_from(RoundSample).join(Alert, Alert.id == RoundSample.alert_id).where(Alert.batch_label == chosen.batch_label, RoundSample.round_id == chosen.id))
     reviewed = sum(labels.values())
     calibration = chosen.batch_label == "B0"
     result["report"] = {

@@ -58,6 +58,7 @@ export function ReviewRounds() {
   const rounds = useApi('/rounds')
   const checkpoints = useApi('/checkpoints')
   const [selected, setSelected] = useState(null)
+  const [splitting, setSplitting] = useState(false)
   const [creating, setCreating] = useState(false)
   const [batch, setBatch] = useState('')
   const [closing, setClosing] = useState(null)
@@ -95,6 +96,21 @@ export function ReviewRounds() {
     }
   }
 
+  const canSplit = rounds.data.unbatched_alerts === 0 && rounds.data.items.length === 2 &&
+    rounds.data.items.every(r => r.status === 'Open') &&
+    rounds.data.batches.every(b => b.alerts === (['B0', 'B1'].includes(b.batch) ? 5000 : 0))
+
+  async function splitPilot() {
+    if (!window.confirm('Move 7,000 unreviewed alerts to B2–B5? Existing decisions stay in B0 and B1. Replace old reviewer CSV templates after this change.')) return
+    setSplitting(true)
+    try {
+      await run(() => api('/rounds/split-pilot', { method: 'POST', body: {} }),
+        () => '10,000 alerts across six batches. Download fresh review templates before continuing.')
+    } finally {
+      setSplitting(false)
+    }
+  }
+
   function statusText(b, r) {
     if (b.holdout) return 'Reserved for final evaluation · never reviewed'
     if (!r) return b.alerts ? 'No round yet' : 'No alerts imported yet'
@@ -117,6 +133,16 @@ export function ReviewRounds() {
     <p className="wf-info">ⓘ One batch per round · {share}% double-reviewed · decisions stay hidden until the round closes.</p>
     {message && <p className="ad-success" role="status">{message}</p>}
     {failure && <p className="ad-error" role="alert">{failure}</p>}
+    {canSplit && <section className="wf-card">
+      <h2>Split the 10,000 existing alerts</h2>
+      <p>B0 and B5 will each have 1,000 alerts. B1 through B4 will each have 2,000.
+        B5 is reserved for evaluation. These alerts were previously available in the queue.</p>
+      <p>Pause reviews first. This saves the original assignments and keeps existing decisions.
+        After the split, replace old CSV templates and open new rounds separately.</p>
+      <button type="button" className="wf-button" disabled={splitting} onClick={splitPilot}>
+        {splitting ? 'Saving…' : 'Split into six batches'}
+      </button>
+    </section>}
     {creating && <section className="wf-card">
       <h2>New round</h2>
       <p className="wf-sub">{share}% of the batch is picked at random for independent double review and the seed is recorded. Decisions are labelled Simulated and stay hidden from other reviewers until the round closes.</p>

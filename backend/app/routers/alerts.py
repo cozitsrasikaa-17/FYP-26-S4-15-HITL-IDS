@@ -105,7 +105,7 @@ def double_review_ids(db: Session, alert_ids: list[int]) -> set[int]:
     if not alert_ids:
         return set()
     return set(db.scalars(select(RoundSample.alert_id).join(ReviewRound, ReviewRound.id == RoundSample.round_id)
-                          .where(ReviewRound.status == "Open", RoundSample.alert_id.in_(alert_ids))))
+                          .join(Alert, Alert.id == RoundSample.alert_id).where(Alert.batch_label == ReviewRound.batch_label, ReviewRound.status == "Open", RoundSample.alert_id.in_(alert_ids))))
 
 
 ATTACK_TERMS = (
