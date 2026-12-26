@@ -1,3 +1,13 @@
+# Update 22: TriageKite branding and review round labels
+
+| Request | What changed |
+| --- | --- |
+| Keep the original dashboard design | Restored the white kite logo, TriageKite name and original layout for System Admin, Security Analyst and Senior Analyst. |
+| Show the round numbers before reviews start | Batches with alerts show their planned round number until a round opens. B5 displays R5 (holdout) and stays reserved for final evaluation. |
+| Remove the green message after splitting batches | Review Rounds shows the updated batch counts without the extra success banner. |
+
+---
+
 # Update 21: Admin review batch split for the existing 10,000 alerts
 
 | Request | What changed |
