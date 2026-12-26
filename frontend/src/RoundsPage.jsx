@@ -105,7 +105,7 @@ export function ReviewRounds() {
     setSplitting(true)
     try {
       await run(() => api('/rounds/split-pilot', { method: 'POST', body: {} }),
-        () => '10,000 alerts across six batches. Download fresh review templates before continuing.')
+        () => '')
     } finally {
       setSplitting(false)
     }
@@ -166,7 +166,7 @@ export function ReviewRounds() {
         const pick = () => r && setSelected(r.id)
         return <tr key={b.batch} className={`${r ? 'clickable' : ''} ${r && current?.id === r.id ? 'ad-selected' : ''}`} tabIndex={r ? 0 : undefined}
           onClick={pick} onKeyDown={(event) => { if (event.key === 'Enter') pick() }}>
-          <td>{b.holdout ? 'Holdout' : r ? `${r.label}${b.batch === 'B0' ? ' · pilot' : ''}` : '—'}</td>
+          <td>{b.holdout ? 'R5 (holdout)' : r ? `${r.label}${b.batch === 'B0' ? ' · pilot' : ''}` : b.alerts ? `R${b.batch.slice(1)} (planned)` : '—'}</td>
           <td>{b.batch}</td><td>{b.alerts}</td>
           <td>{r ? `${r.sample_size} (${Math.round(r.sample_share * 100)}%)` : '—'}</td>
           <td>{r ? <div className="ad-progress"><span><i style={{ width: `${r.alerts ? (r.reviewed_alerts / r.alerts) * 100 : 0}%` }} /></span><small>{r.reviewed_alerts}/{r.alerts}</small></div>
