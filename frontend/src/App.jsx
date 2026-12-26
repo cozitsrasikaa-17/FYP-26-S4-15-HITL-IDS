@@ -60,7 +60,8 @@ const roleMenus = {
   lead: [['/', 'Overview'], ['/queue', 'Alert Queue'], ['/feedback-history', 'Feedback History'],
     ['/analytics', 'Analytics'], ['/evaluation', 'Evaluation'], ['/ml-insights', 'ML Insights'],
     ['Review Management', [['/conflicts', 'Conflicts'], ['/review/needs-investigation', 'Needs Investigation'],
-      ['/review/groups', 'Candidate Groups'], ['/review/flagged', 'Flagged Feedback']]],
+      ['/review/groups', 'Candidate Groups']]],
+    ['/review/flagged', 'Flagged Feedback'],
     ['/audit-log', 'Audit Log'], ['/profile', 'My Profile'], ['/preferences', 'Preferences']],
   admin: [['/', 'Overview'], ['/admin/imports', 'Data Import'], ['/admin/network-zones', 'Network Zones'],
     ['/admin/weights', 'Scoring Weights'], ['/admin/models', 'Model Versions'], ['/admin/rounds', 'Review Rounds'],
@@ -280,7 +281,7 @@ export default function App() {
       <header className="overview-topbar">
         <NavLink className="overview-brand" to="/" end>
           <span className="triagekite-mark" aria-hidden="true" />
-          <strong>TriageKite</strong>
+          <strong>HITL IDS Dashboard</strong>
         </NavLink>
         {/* Search opens the Alert Queue, an analyst function: hidden for the System Admin (A05-FR01, A-AC-01). */}
         {canOpen(role, '/queue') ? <form className="topbar-search" role="search" onSubmit={(event) => {
@@ -300,6 +301,7 @@ export default function App() {
       </header>
       <aside className="overview-sidebar" aria-label="Dashboard navigation">
         <DashboardNavigation path={path} role={role} />
+        <small className="role-caption">Menu for: {actor.label}</small>
       </aside>
       <div className="overview-workspace">
         <Suspense fallback={<p className="workspace-page" role="status">Loading page…</p>}>

@@ -118,7 +118,7 @@ export default function AlertDetails({ role }) {
       )}
       {tab === 'raw' && <RawEve state={raw} />}
       {tab === 'status' && <StatusTimeline state={statusHistory} />}
-      {tab === 'priority' && <PriorityHistory state={priorityHistory} alert={alert} onWhy={() => setShowWhy(true)} />}
+      {tab === 'priority' && <PriorityHistory state={priorityHistory} role={role} onChanged={refresh} alert={alert} onWhy={() => setShowWhy(true)} />}
 
       {showWhy && <WhyThisPriority alert={alert} similar={similar.data} close={() => setShowWhy(false)} />}
     </main>
@@ -518,7 +518,8 @@ function StatusTimeline({ state }) {
   );
 }
 
-function PriorityHistory({ state, alert, onWhy }) {
+function PriorityHistory({ state, alert, onWhy, role, onChanged }) {
+  const [editing, setEditing] = useState(false);
   const { data, error, reload } = state;
   const [record, setRecord] = useState(null);
   if (error) return <section className="wf-card"><h2>Priority over time</h2><StateBox title="Could not load priority history" onRetry={reload} tall /></section>;
@@ -537,7 +538,7 @@ function PriorityHistory({ state, alert, onWhy }) {
           </div>
           <div className="wf-legend"><span><i style={{ background: '#c0392b' }} />Priority</span><span><i style={{ background: '#9ca3ab' }} />Baseline</span></div>
         </div>
-        <div style={{ height: 220 }}>
+        <div style={{ height: 148 }}>
           <ResponsiveContainer>
             <LineChart data={points} margin={{ top: 22, right: 24, bottom: 0, left: -16 }}>
               <CartesianGrid vertical={false} strokeDasharray="4 4" stroke="#d6dadf" />
@@ -553,7 +554,7 @@ function PriorityHistory({ state, alert, onWhy }) {
           </ResponsiveContainer>
         </div>
       </section>
-      <table className="wf-table">
+      <div className="wf-table-wrap"><table className="wf-table">
         <thead><tr><th>Time (UTC)</th><th>Event</th><th>Model</th><th>Weights</th><th>Baseline</th><th>Priority</th><th>Override</th></tr></thead>
         <tbody>
           {newest.map((row, index) => (
@@ -564,7 +565,7 @@ function PriorityHistory({ state, alert, onWhy }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       <div className="wf-two">
         <section className="wf-card ad-compare">
           <h2>Previous{previous ? ` (${previous.model_version ? `model ${previous.model_version}` : 'baseline'})` : ''}</h2>
@@ -579,7 +580,15 @@ function PriorityHistory({ state, alert, onWhy }) {
           </div>
         </section>
       </div>
-      <p className="wf-muted">Select a row to see why that priority was given. Override shows a manual priority set by a Senior Analyst and who set it; the calculated Priority stays as it was.</p>
+      <div className="wf-head">
+        <p className="wf-muted">Select a row to see why that priority was given.</p>
+        <span className="wf-spacer" />
+        {role === 'lead' && <button type="button" className="wf-button" onClick={() => setEditing(true)}>
+          {alert.score.override ? 'Remove priority override' : 'Set priority override'}
+        </button>}
+      </div>
+      {editing && role === 'lead' && <OverrideDialog alert={alert} remove={Boolean(alert.score.override)}
+        close={changed => { setEditing(false); if (changed) { reload(); onChanged(); } }} />}
       {record && <Modal title="Priority record" description={`${eventName(record)} · ${utc(record.time)}`} onClose={() => setRecord(null)}>
         <dl className="ad-fields">
           <div><dt>Baseline (S_base)</dt><dd>{Math.round(record.s_base)}</dd></div>
